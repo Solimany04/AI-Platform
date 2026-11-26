@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     # Our apps
     "accounts",
     "core",
+    "workers",
 ]
 
 MIDDLEWARE = [
@@ -104,6 +105,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    # Limits for endpoints that take guesses, like pairing codes.
+    "DEFAULT_THROTTLE_RATES": {
+        "worker_pair": "10/min",
+    },
 }
 
 # Cookies. The session cookie is HttpOnly (JavaScript cannot read it).
