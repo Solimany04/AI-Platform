@@ -1,0 +1,4 @@
+# Extra tools for local development and CI.
+-r requirements.txt
+pytest>=8,<10
+pytest-django>=4.9,<5
