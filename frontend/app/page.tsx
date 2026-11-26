@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import ApiStatus from "./api-status";
 
 export default function Home() {
@@ -7,6 +9,17 @@ export default function Home() {
       <p className="mt-2 text-neutral-600 dark:text-neutral-400">
         Automation on your phone, powered by your own computer.
       </p>
+      <div className="mt-8 flex gap-3">
+        <Link
+          href="/signup"
+          className="rounded-md bg-neutral-900 px-4 py-2 font-medium text-white dark:bg-neutral-100 dark:text-neutral-900"
+        >
+          Sign up
+        </Link>
+        <Link href="/login" className="rounded-md border border-neutral-300 px-4 py-2 font-medium dark:border-neutral-700">
+          Log in
+        </Link>
+      </div>
       <ApiStatus />
     </main>
   );
