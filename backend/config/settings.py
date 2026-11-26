@@ -106,6 +106,16 @@ REST_FRAMEWORK = {
     ],
 }
 
+# Cookies. The session cookie is HttpOnly (JavaScript cannot read it).
+# The CSRF cookie must stay readable so the website can copy it into the
+# X-CSRFToken header. Outside DEBUG both cookies are HTTPS-only.
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
