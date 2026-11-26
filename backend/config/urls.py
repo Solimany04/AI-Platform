@@ -1,0 +1,8 @@
+from django.contrib import admin
+from django.urls import include, path
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    # Every JSON endpoint lives under /api/, which Next.js forwards here.
+    path("api/", include("core.urls")),
+]
