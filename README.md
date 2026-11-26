@@ -1,5 +1,7 @@
 # AI Platform
 
+[![CI](https://github.com/Solimany04/AI-Platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Solimany04/AI-Platform/actions/workflows/ci.yml)
+
 Bring-your-own-compute AI task platform: you queue tasks on the website,
 your own computer runs them with a local model, and results reach you on
 Telegram, the dashboard or a webhook.
