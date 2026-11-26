@@ -1,5 +1,6 @@
-# Runs on every push and pull request. Two jobs run side by side:
-# backend tests against a real PostgreSQL, and the frontend lint + build.
+# Runs on every push and pull request. Three jobs run side by side:
+# backend tests against a real PostgreSQL, worker CLI tests, and the
+# frontend lint + build.
 name: CI
 
 on:
@@ -62,3 +63,16 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest

@@ -1,0 +1,56 @@
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
+
+from .models import PairingCode, Worker
+from .serializers import PairingCodeSerializer, PairSerializer, WorkerSerializer
+
+
+class WorkerListView(APIView):
+    """GET: the logged-in user's workers, newest first."""
+
+    def get(self, request):
+        workers = Worker.objects.filter(user=request.user)
+        return Response(WorkerSerializer(workers, many=True).data)
+
+
+class PairingCodeView(APIView):
+    """POST: a new one-time code for the logged-in user."""
+
+    def post(self, request):
+        pairing = PairingCode.issue(request.user)
+        return Response(PairingCodeSerializer(pairing).data, status=status.HTTP_201_CREATED)
+
+
+class PairView(APIView):
+    """
+    POST from the worker CLI. No login: the one-time code is the proof.
+    Throttled so nobody can guess codes quickly.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = []  # the CLI has no session cookie
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "worker_pair"
+
+    def post(self, request):
+        serializer = PairSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        worker = serializer.save()
+        return Response(
+            {"worker_id": str(worker.id), "token": worker.plain_token},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class RevokeWorkerView(APIView):
+    """POST: stop trusting a worker's token, for example on a lost laptop."""
+
+    def post(self, request, pk):
+        worker = get_object_or_404(Worker, pk=pk, user=request.user)
+        worker.status = Worker.Status.REVOKED
+        worker.save(update_fields=["status"])
+        return Response(WorkerSerializer(worker).data)

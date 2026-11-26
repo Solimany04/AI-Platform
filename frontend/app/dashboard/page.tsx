@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import WorkersPanel from "@/components/workers-panel";
 import { auth, User } from "@/lib/api";
 
 // First private page. Asks Django who is logged in; if nobody is, Django
@@ -39,7 +40,7 @@ export default function DashboardPage() {
       <p className="mt-4 text-neutral-600 dark:text-neutral-400">
         Signed in as <span className="font-medium text-neutral-900 dark:text-neutral-100">{user.email}</span>.
       </p>
-      <p className="mt-2 text-sm text-neutral-500">Your workers and jobs will appear here.</p>
+      <WorkersPanel />
     </main>
   );
 }

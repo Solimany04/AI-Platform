@@ -74,3 +74,21 @@ export const auth = {
     api<User>("/auth/login/", { method: "POST", body: { email, password } }),
   logout: () => api<void>("/auth/logout/", { method: "POST" }),
 };
+
+export type Worker = {
+  id: string;
+  name: string;
+  os: "windows" | "macos" | "linux";
+  app_version: string;
+  status: "online" | "offline" | "revoked";
+  last_seen_at: string | null;
+  created_at: string;
+};
+
+export type PairingCode = { code: string; expires_at: string };
+
+export const workers = {
+  list: () => api<Worker[]>("/workers/"),
+  newCode: () => api<PairingCode>("/workers/pairing-codes/", { method: "POST" }),
+  revoke: (id: string) => api<Worker>(`/workers/${id}/revoke/`, { method: "POST" }),
+};
