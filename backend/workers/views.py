@@ -16,7 +16,9 @@ class WorkerListView(APIView):
     """GET: the logged-in user's workers, newest first."""
 
     def get(self, request):
-        workers = Worker.objects.filter(user=request.user)
+        # prefetch_related loads every worker's models in one extra query
+        # instead of one query per worker.
+        workers = Worker.objects.filter(user=request.user).prefetch_related("local_models")
         return Response(WorkerSerializer(workers, many=True).data)
 
 

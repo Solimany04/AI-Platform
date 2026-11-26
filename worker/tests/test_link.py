@@ -24,16 +24,21 @@ def test_sends_token_and_heartbeats():
     async def handler(ws):
         seen["auth"] = ws.request.headers["Authorization"]
         await ws.send(json.dumps({"type": "welcome", "name": "laptop", "worker_id": "1"}))
-        seen["first"] = json.loads(await ws.recv())
+        seen["models"] = json.loads(await ws.recv())
+        seen["next"] = json.loads(await ws.recv())
         await ws.close()
 
     async def main():
         server, url = await _run_server(handler)
         async with server:
-            await link.session(url, "tok", heartbeat=0.05)
+            await link.session(url, "tok", heartbeat=0.05, models=[{"name": "m", "runtime": "llama.cpp"}])
 
     asyncio.run(main())
-    assert seen == {"auth": "Bearer tok", "first": {"type": "heartbeat"}}
+    assert seen == {
+        "auth": "Bearer tok",
+        "models": {"type": "models", "models": [{"name": "m", "runtime": "llama.cpp"}]},
+        "next": {"type": "heartbeat"},
+    }
 
 
 def test_unauthorized_close_stops_the_worker():
