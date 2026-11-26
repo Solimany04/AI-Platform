@@ -21,6 +21,10 @@ from django.utils import timezone
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
 CODE_LIFETIME = timedelta(minutes=10)
+# A worker sends a heartbeat every 30 seconds. If we have not heard from
+# it for this long, treat it as offline even if the socket never said
+# goodbye (for example after a server restart or a dropped network).
+ONLINE_GRACE = timedelta(seconds=90)
 
 
 def hash_token(token: str) -> str:
@@ -85,6 +89,15 @@ class Worker(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+    @property
+    def live_status(self) -> str:
+        """Status as the website should show it right now."""
+        if self.status == self.Status.ONLINE and (
+            self.last_seen_at is None or timezone.now() - self.last_seen_at > ONLINE_GRACE
+        ):
+            return self.Status.OFFLINE
+        return self.status
 
     @staticmethod
     def new_token() -> str:

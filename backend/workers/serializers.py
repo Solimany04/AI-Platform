@@ -14,6 +14,8 @@ class PairingCodeSerializer(serializers.ModelSerializer):
 
 
 class WorkerSerializer(serializers.ModelSerializer):
+    status = serializers.CharField(source="live_status")
+
     class Meta:
         model = Worker
         fields = ["id", "name", "os", "app_version", "status", "last_seen_at", "created_at"]

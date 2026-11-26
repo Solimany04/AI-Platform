@@ -19,7 +19,12 @@ export default function WorkersPanel() {
     workersApi.list().then(setList).catch(() => setList([]));
   }, []);
 
-  useEffect(refresh, [refresh]);
+  // Load now, then refresh every 5 seconds so online/offline stays current.
+  useEffect(() => {
+    refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => clearInterval(timer);
+  }, [refresh]);
 
   // While a code is on screen, check every 3 seconds for the new worker.
   useEffect(() => {

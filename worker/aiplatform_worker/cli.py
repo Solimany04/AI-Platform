@@ -3,11 +3,14 @@ Command-line entry point for the PC worker.
 
   aiplatform-worker pair K7MQ-2XPA     link this PC to your account
   aiplatform-worker status             show which account this PC is linked to
+  aiplatform-worker run                stay connected and wait for jobs
 
-The WebSocket link (M2b) and the built-in model (M2c) come next.
+The built-in model (M2c) comes next.
 """
 
 import argparse
+import asyncio
+import logging
 import platform
 import socket
 import sys
@@ -48,6 +51,24 @@ def cmd_status(args) -> int:
     return 0
 
 
+def cmd_run(args) -> int:
+    from .link import Unauthorized, run_forever
+
+    data = config.load()
+    if data is None:
+        print("Not paired yet. Get a code on the website, then run: aiplatform-worker pair CODE")
+        return 1
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    try:
+        asyncio.run(run_forever(data["server"], data["token"]))
+    except Unauthorized:
+        print("The server rejected this worker's token (revoked or unknown). Pair again with a new code.")
+        return 1
+    except KeyboardInterrupt:
+        print("Stopped.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aiplatform-worker", description="Run your AI Platform jobs on this computer.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -61,6 +82,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     status = sub.add_parser("status", help="show which account this PC is linked to")
     status.set_defaults(func=cmd_status)
+
+    run = sub.add_parser("run", help="stay connected to the website and wait for jobs")
+    run.set_defaults(func=cmd_run)
     return parser
 
 

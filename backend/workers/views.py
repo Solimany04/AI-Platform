@@ -1,3 +1,5 @@
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -5,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from .consumers import group_name
 from .models import PairingCode, Worker
 from .serializers import PairingCodeSerializer, PairSerializer, WorkerSerializer
 
@@ -53,4 +56,6 @@ class RevokeWorkerView(APIView):
         worker = get_object_or_404(Worker, pk=pk, user=request.user)
         worker.status = Worker.Status.REVOKED
         worker.save(update_fields=["status"])
+        # If the worker is connected right now, tell its socket to close.
+        async_to_sync(get_channel_layer().group_send)(group_name(worker.id), {"type": "worker.revoked"})
         return Response(WorkerSerializer(worker).data)
