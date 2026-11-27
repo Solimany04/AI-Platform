@@ -99,7 +99,7 @@ def cmd_run(args) -> int:
         return 1
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     try:
-        asyncio.run(run_forever(data["server"], data["token"], models=[describe()]))
+        asyncio.run(run_forever(data["server"], data["token"], models=[describe()], engine=engine))
     except Unauthorized:
         print("The server rejected this worker's token (revoked or unknown). Pair again with a new code.")
         return 1

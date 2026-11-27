@@ -6,13 +6,39 @@ import { useCallback, useEffect, useState } from "react";
 
 import PageShell from "@/components/page-shell";
 import { buttonSecondary, card, errorBox, formatTime, JOB_STATUS_STYLE } from "@/components/ui";
-import { errorText, JobDetail, jobs as jobsApi } from "@/lib/api";
+import { errorText, JobDetail, jobs as jobsApi, Poll } from "@/lib/api";
 
 const LEVEL_STYLE = {
   info: "text-neutral-700 dark:text-neutral-300",
   warning: "text-amber-700 dark:text-amber-400",
   error: "text-red-700 dark:text-red-400",
 };
+
+function PollCard({ poll, number }: { poll: Poll; number: number }) {
+  return (
+    <li className={`p-4 ${card}`} dir="auto">
+      <p className="font-medium">
+        <span className="text-neutral-400">{number}. </span>
+        {poll.question}
+      </p>
+      <ul className="mt-2 space-y-1 text-sm">
+        {poll.options.map((option, i) => (
+          <li
+            key={i}
+            className={
+              i === poll.correct_option_id
+                ? "rounded bg-green-50 px-2 py-1 font-medium text-green-800 dark:bg-green-900/30 dark:text-green-300"
+                : "px-2 py-1"
+            }
+          >
+            {option}
+          </li>
+        ))}
+      </ul>
+      {poll.explanation && <p className="mt-2 text-sm text-neutral-500">{poll.explanation}</p>}
+    </li>
+  );
+}
 
 function JobView({ id }: { id: string }) {
   const [job, setJob] = useState<JobDetail | null>(null);
@@ -48,6 +74,9 @@ function JobView({ id }: { id: string }) {
   if (error && !job) return <p className={errorBox}>{error}</p>;
   if (!job) return <p className="mt-4 text-sm text-neutral-500">Loading...</p>;
 
+  // The newest event that carries a percentage drives the progress bar.
+  const pct = [...job.events].reverse().find((e) => e.progress_pct !== null)?.progress_pct ?? 0;
+
   return (
     <>
       <div className={`mt-6 p-4 ${card}`}>
@@ -79,9 +108,31 @@ function JobView({ id }: { id: string }) {
             </>
           )}
         </dl>
-        {job.error_message && <p className={errorBox}>{job.error_message}</p>}
+        {job.status === "queued" && (
+          <p className="mt-4 text-sm text-neutral-500">
+            Waiting for your PC. Make sure it is running{" "}
+            <code className="font-mono">aiplatform-worker run</code>.
+          </p>
+        )}
+        {job.status === "running" && (
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+            <div className="h-full bg-blue-500 transition-all" style={{ width: `${pct}%` }} />
+          </div>
+        )}
+        {job.error_message && <pre className={`${errorBox} whitespace-pre-wrap font-mono text-xs`}>{job.error_message}</pre>}
         {error && <p className={errorBox}>{error}</p>}
       </div>
+
+      {job.polls && (
+        <>
+          <h2 className="mt-8 text-lg font-semibold">Polls ({job.polls.length})</h2>
+          <ol className="mt-3 space-y-3">
+            {job.polls.map((poll, i) => (
+              <PollCard key={i} poll={poll} number={i + 1} />
+            ))}
+          </ol>
+        </>
+      )}
 
       <h2 className="mt-8 text-lg font-semibold">Progress</h2>
       <ol className="mt-3 space-y-2 text-sm">

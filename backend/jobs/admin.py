@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Attachment, Job, JobEvent, Script, TaskType
+from .models import Attachment, Job, JobEvent, Result, Script, TaskType
 
 
 @admin.register(TaskType)
@@ -29,3 +29,8 @@ class JobAdmin(admin.ModelAdmin):
     list_display = ["id", "task_type", "user", "status", "created_at"]
     list_filter = ["status", "task_type"]
     inlines = [AttachmentInline, JobEventInline]
+
+
+@admin.register(Result)
+class ResultAdmin(admin.ModelAdmin):
+    list_display = ["job", "created_at"]

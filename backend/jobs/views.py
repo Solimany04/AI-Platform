@@ -5,6 +5,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import dispatch
 from .models import Job, Script, TaskType
 from .serializers import (
     JobCreateSerializer,
@@ -67,13 +68,16 @@ class JobListView(APIView):
         serializer = JobCreateSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         job = serializer.save()
+        dispatch.notify_jobs_available(request.user.id)
         return Response(JobDetailSerializer(job).data, status=status.HTTP_201_CREATED)
 
 
 class JobDetailView(APIView):
     def get(self, request, pk):
         job = get_object_or_404(
-            Job.objects.select_related("task_type", "script", "worker").prefetch_related("events", "attachments"),
+            Job.objects.select_related("task_type", "script", "worker", "result").prefetch_related(
+                "events", "attachments"
+            ),
             pk=pk,
             user=request.user,
         )
@@ -89,4 +93,5 @@ class CancelJobView(APIView):
         job.finished_at = timezone.now()
         job.save(update_fields=["status", "finished_at"])
         job.log("Cancelled by you.", level="warning")
+        dispatch.notify_job_cancelled(job)  # stop the PC if it is running it
         return Response(JobDetailSerializer(job).data)
