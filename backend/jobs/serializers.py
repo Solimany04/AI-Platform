@@ -5,6 +5,9 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .inputs import MAX_INPUT_BYTES, MAX_QUESTIONS, MAX_SCRIPT_BYTES, check_script, split_questions
+from destinations.models import Delivery, Destination
+from destinations.serializers import DeliverySerializer
+
 from .models import Attachment, Job, JobEvent, Script, TaskType
 
 
@@ -108,9 +111,10 @@ class JobDetailSerializer(JobSerializer):
     events = JobEventSerializer(many=True, read_only=True)
     attachments = AttachmentSerializer(many=True, read_only=True)
     polls = serializers.SerializerMethodField()
+    deliveries = DeliverySerializer(many=True, read_only=True)
 
     class Meta(JobSerializer.Meta):
-        fields = JobSerializer.Meta.fields + ["events", "attachments", "polls"]
+        fields = JobSerializer.Meta.fields + ["events", "attachments", "polls", "deliveries"]
         read_only_fields = fields
 
 
@@ -125,6 +129,13 @@ class JobCreateSerializer(serializers.Serializer):
     task_type = active_task_type_field()
     text = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
     file = serializers.FileField(required=False)
+    # Where to send the result besides the website: the user's own active ones.
+    destinations = serializers.PrimaryKeyRelatedField(many=True, required=False, queryset=Destination.objects.none())
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        user = self.context["request"].user
+        self.fields["destinations"].child_relation.queryset = Destination.objects.filter(user=user, is_active=True)
 
     def validate(self, data):
         user = self.context["request"].user
@@ -178,5 +189,7 @@ class JobCreateSerializer(serializers.Serializer):
                 sha256=hashlib.sha256(content).hexdigest(),
             )
             count = data["question_count"]
+            for destination in data.get("destinations", []):
+                Delivery.objects.create(job=job, destination=destination)
             job.log(f"Queued with {count} question{'' if count == 1 else 's'}. Waiting for your PC worker.")
         return job

@@ -1,0 +1,202 @@
+import pytest
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+
+from destinations import crypto, sender, telegram
+from destinations.models import Delivery, Destination
+from jobs import dispatch
+from jobs.models import Script, TaskType
+from workers.models import Worker, hash_token
+
+User = get_user_model()
+TOKEN = "123456789:" + "A" * 35
+POLL = {"question": "2 + 2?", "options": ["3", "4"], "correct_option_id": 1}
+
+
+class FakeTelegram:
+    """Records calls instead of reaching api.telegram.org."""
+
+    def __init__(self):
+        self.calls = []
+        self.updates = [
+            {"message": {"chat": {"id": 42, "type": "private", "first_name": "Ana"}}},
+            {"my_chat_member": {"chat": {"id": -100, "type": "supergroup", "title": "Study group"}}},
+        ]
+        self.fail_on = {}  # method -> TelegramError to raise once
+
+    def __call__(self, token, method, payload=None, timeout=20):
+        self.calls.append((method, payload))
+        if method in self.fail_on:
+            raise self.fail_on.pop(method)
+        if token != TOKEN:
+            raise telegram.TelegramError("Unauthorized", code=401)
+        return {
+            "getMe": {"id": 1, "username": "quiz_bot", "first_name": "Quiz Bot"},
+            "getUpdates": self.updates,
+        }.get(method, {"message_id": len(self.calls)})
+
+    def sent_polls(self):
+        return [p["question"] for m, p in self.calls if m == "sendPoll"]
+
+
+@pytest.fixture(autouse=True)
+def fake(monkeypatch, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    settings.DELIVERY_INLINE = True
+    fake = FakeTelegram()
+    monkeypatch.setattr(telegram, "call", fake)
+    monkeypatch.setattr(sender.time, "sleep", lambda seconds: None)
+    return fake
+
+
+@pytest.fixture
+def user():
+    return User.objects.create_user(email="ana@example.com", password="x")
+
+
+@pytest.fixture
+def web(user):
+    client = APIClient()
+    client.force_login(user)
+    return client
+
+
+def add_bot(web, chat_id=42):
+    destination = web.post("/api/destinations/telegram/", {"token": TOKEN}, format="json").json()
+    return web.post(f"/api/destinations/{destination['id']}/chat/", {"chat_id": chat_id}, format="json").json()
+
+
+def test_encryption_round_trip():
+    secret = crypto.encrypt(TOKEN)
+    assert TOKEN not in secret and crypto.decrypt(secret) == TOKEN
+
+
+@pytest.mark.django_db
+class TestConnectTelegram:
+    def test_add_bot_find_chat_and_choose_it(self, web, fake):
+        res = web.post("/api/destinations/telegram/", {"token": TOKEN}, format="json")
+        assert res.status_code == 201
+        destination = res.json()
+        assert destination["bot_username"] == "quiz_bot" and destination["label"] == "Quiz Bot"
+        assert destination["is_active"] is False and "token" not in str(destination)
+        stored = Destination.objects.get()
+        assert TOKEN not in stored.secret_encrypted and stored.get_secret() == TOKEN
+
+        chats = web.get(f"/api/destinations/{destination['id']}/chats/").json()
+        assert chats == [
+            {"id": 42, "type": "private", "title": "Ana"},
+            {"id": -100, "type": "supergroup", "title": "Study group"},
+        ]
+
+        res = web.post(f"/api/destinations/{destination['id']}/chat/", {"chat_id": -100}, format="json")
+        assert res.status_code == 200
+        assert res.json()["is_active"] is True and res.json()["chat_title"] == "Study group"
+        assert fake.calls[-1][0] == "sendMessage" and fake.calls[-1][1]["chat_id"] == -100
+
+    def test_malformed_token_never_reaches_telegram(self, web, fake):
+        assert web.post("/api/destinations/telegram/", {"token": "nope"}, format="json").status_code == 400
+        assert fake.calls == []
+
+    def test_token_telegram_rejects(self, web):
+        res = web.post("/api/destinations/telegram/", {"token": "123456789:" + "B" * 35}, format="json")
+        assert res.status_code == 400 and "Unauthorized" in res.json()["detail"]
+
+    def test_unknown_chat_is_refused(self, web):
+        destination = web.post("/api/destinations/telegram/", {"token": TOKEN}, format="json").json()
+        res = web.post(f"/api/destinations/{destination['id']}/chat/", {"chat_id": 7}, format="json")
+        assert res.status_code == 400
+
+    def test_other_program_reading_updates(self, web, fake):
+        destination = web.post("/api/destinations/telegram/", {"token": TOKEN}, format="json").json()
+        fake.fail_on["getUpdates"] = telegram.TelegramError("Conflict", code=409)
+        res = web.get(f"/api/destinations/{destination['id']}/chats/")
+        assert res.status_code == 400 and "old bot" in res.json()["detail"]
+
+    def test_destinations_are_private(self, web):
+        destination = add_bot(web)
+        other = APIClient()
+        other.force_login(User.objects.create_user(email="bo@example.com", password="x"))
+        assert other.get("/api/destinations/").json() == []
+        assert other.delete(f"/api/destinations/{destination['id']}/").status_code == 404
+        assert web.delete(f"/api/destinations/{destination['id']}/").status_code == 204
+
+
+@pytest.mark.django_db
+class TestDelivery:
+    @pytest.fixture(autouse=True)
+    def _on_commit(self, django_capture_on_commit_callbacks):
+        # Tests run inside a transaction that never commits, so run
+        # on_commit callbacks (which start the sending) right away.
+        self.capture = django_capture_on_commit_callbacks
+
+    def run_job(self, web, user, destination_ids, polls):
+        Script.upload(user, TaskType.objects.get(slug="quiz"), "def run(text, llm):\n    return []\n")
+        job = web.post(
+            "/api/jobs/", {"task_type": "quiz", "text": "Q?\nA) a\nB) b", "destinations": destination_ids},
+            format="multipart",
+        ).json()
+        worker = Worker.objects.create(user=user, name="pc", os="linux", app_version="0.1", token_hash=hash_token("t"))
+        dispatch.claim_next_job(worker)
+        with self.capture(execute=True):
+            dispatch.record_result(worker, job["id"], polls)
+        return web.get(f"/api/jobs/{job['id']}/").json()
+
+    def test_polls_are_sent_after_the_job_succeeds(self, web, user, fake):
+        destination = add_bot(web)
+        polls = [POLL, {**POLL, "question": "3 + 3?", "explanation": "Six."}]
+        job = self.run_job(web, user, [destination["id"]], polls)
+        assert job["status"] == "succeeded"
+        assert job["deliveries"][0]["status"] == "sent" and job["deliveries"][0]["sent_count"] == 2
+        assert fake.sent_polls() == ["2 + 2?", "3 + 3?"]
+        payload = [p for m, p in fake.calls if m == "sendPoll"][1]
+        assert payload == {
+            "chat_id": 42, "question": "3 + 3?", "options": [{"text": "3"}, {"text": "4"}],
+            "type": "quiz", "correct_option_id": 1, "is_anonymous": True, "explanation": "Six.",
+        }
+        assert "Sent 2 polls to Quiz Bot on Telegram." in [e["message"] for e in job["events"]]
+
+    def test_no_destination_chosen_sends_nothing(self, web, user, fake):
+        add_bot(web)
+        job = self.run_job(web, user, [], [POLL])
+        assert job["deliveries"] == [] and fake.sent_polls() == []
+
+    def test_inactive_or_foreign_destination_is_refused(self, web, user):
+        inactive = web.post("/api/destinations/telegram/", {"token": TOKEN}, format="json").json()
+        Script.upload(user, TaskType.objects.get(slug="quiz"), "def run(text, llm):\n    return []\n")
+        res = web.post("/api/jobs/", {"task_type": "quiz", "text": "Q?", "destinations": [inactive["id"]]}, format="multipart")
+        assert res.status_code == 400 and "destinations" in res.json()
+
+    def test_failure_then_retry_resumes_without_duplicates(self, web, user, fake, monkeypatch):
+        destination = add_bot(web)
+        original = fake.__call__
+        sent = {"n": 0}
+
+        def flaky(token, method, payload=None, timeout=20):
+            if method == "sendPoll":
+                sent["n"] += 1
+                if sent["n"] == 2:  # the second poll fails once
+                    fake.calls.append((method, payload))
+                    raise telegram.TelegramError("Bad Request: chat not found", code=400)
+            return original(token, method, payload, timeout)
+
+        monkeypatch.setattr(telegram, "call", flaky)
+        polls = [POLL, {**POLL, "question": "B?"}, {**POLL, "question": "C?"}]
+        job = self.run_job(web, user, [destination["id"]], polls)
+        delivery = job["deliveries"][0]
+        assert delivery["status"] == "failed" and delivery["sent_count"] == 1
+        assert "chat not found" in delivery["last_error"]
+
+        res = web.post(f"/api/deliveries/{delivery['id']}/retry/")
+        assert res.status_code == 200 and res.json()["status"] == "sent" and res.json()["sent_count"] == 3
+        # "2 + 2?" once, "B?" failed then sent, "C?" once.
+        assert fake.sent_polls() == ["2 + 2?", "B?", "B?", "C?"]
+        assert web.post(f"/api/deliveries/{delivery['id']}/retry/").status_code == 409
+
+    def test_rate_limit_waits_and_retries(self, web, user, fake, monkeypatch):
+        destination = add_bot(web)
+        waits = []
+        monkeypatch.setattr(sender.time, "sleep", waits.append)
+        fake.fail_on["sendPoll"] = telegram.TelegramError("Too Many Requests", code=429, retry_after=7)
+        job = self.run_job(web, user, [destination["id"]], [POLL])
+        assert job["deliveries"][0]["status"] == "sent"
+        assert 7 in waits

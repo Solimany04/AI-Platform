@@ -107,7 +107,11 @@ def record_result(worker, job_id, output) -> bool:
         job.status = Job.Status.SUCCEEDED
         job.finished_at = timezone.now()
         job.save(update_fields=["status", "finished_at"])
-    job.log(f"Done: {len(polls)} polls ready.", progress_pct=100)
+    job.log(f"Done: {len(polls)} poll{'' if len(polls) == 1 else 's'} ready.", progress_pct=100)
+    # Imported here: destinations depends on jobs, not the other way round.
+    from destinations.sender import start_deliveries
+
+    start_deliveries(job)
     return True
 
 

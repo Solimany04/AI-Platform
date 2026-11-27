@@ -152,24 +152,61 @@ export type Poll = {
   explanation?: string;
 };
 
+export type Delivery = {
+  id: string;
+  label: string;
+  chat_title: string;
+  status: "pending" | "sending" | "sent" | "failed";
+  attempts: number;
+  sent_count: number;
+  last_error: string;
+  sent_at: string | null;
+};
+
 export type JobDetail = Job & {
   events: JobEvent[];
   attachments: { kind: string; original_name: string; size_bytes: number }[];
   polls: Poll[] | null; // set when the job succeeded
+  deliveries: Delivery[];
 };
 
 export const jobs = {
   list: () => api<Job[]>("/jobs/"),
   get: (id: string) => api<JobDetail>(`/jobs/${id}/`),
   // Questions come either as pasted text or as a .txt file.
-  submitQuiz: (input: { text: string } | { file: File }) => {
+  submitQuiz: (input: { text: string } | { file: File }, destinationIds: string[] = []) => {
     const form = new FormData();
     form.append("task_type", "quiz");
     if ("file" in input) form.append("file", input.file);
     else form.append("text", input.text);
+    destinationIds.forEach((id) => form.append("destinations", id));
     return api<JobDetail>("/jobs/", { method: "POST", body: form });
   },
   cancel: (id: string) => api<JobDetail>(`/jobs/${id}/cancel/`, { method: "POST" }),
+};
+
+export type Destination = {
+  id: string;
+  kind: "telegram" | "webhook";
+  label: string;
+  bot_username: string;
+  chat_title: string;
+  chat_type: string;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type TelegramChat = { id: number; type: string; title: string };
+
+export const destinations = {
+  list: () => api<Destination[]>("/destinations/"),
+  addTelegram: (token: string, label: string) =>
+    api<Destination>("/destinations/telegram/", { method: "POST", body: { token, label } }),
+  chats: (id: string) => api<TelegramChat[]>(`/destinations/${id}/chats/`),
+  chooseChat: (id: string, chatId: number) =>
+    api<Destination>(`/destinations/${id}/chat/`, { method: "POST", body: { chat_id: chatId } }),
+  remove: (id: string) => api<void>(`/destinations/${id}/`, { method: "DELETE" }),
+  retryDelivery: (id: string) => api<Delivery>(`/deliveries/${id}/retry/`, { method: "POST" }),
 };
 
 // Turns a DRF error body into one readable line for the page.
