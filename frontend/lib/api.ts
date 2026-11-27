@@ -44,11 +44,13 @@ async function ensureCsrfToken(): Promise<string> {
 export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = options.method ?? "GET";
   const headers: Record<string, string> = {};
+  const isForm = options.body instanceof FormData;
 
   if (method !== "GET") {
     headers["X-CSRFToken"] = await ensureCsrfToken();
   }
-  if (options.body !== undefined) {
+  // FormData (file uploads) sets its own multipart Content-Type.
+  if (options.body !== undefined && !isForm) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -56,7 +58,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     method,
     headers,
     credentials: "same-origin",
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: options.body === undefined ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body),
   });
 
   if (!res.ok) {
@@ -95,3 +97,76 @@ export const workers = {
   newCode: () => api<PairingCode>("/workers/pairing-codes/", { method: "POST" }),
   revoke: (id: string) => api<Worker>(`/workers/${id}/revoke/`, { method: "POST" }),
 };
+
+export type Script = {
+  id: string;
+  task_type: string;
+  version: number;
+  sha256: string;
+  notes: string;
+  is_active: boolean;
+  created_at: string;
+  code?: string;
+};
+
+export const scripts = {
+  list: () => api<Script[]>("/scripts/"),
+  get: (id: string) => api<Script>(`/scripts/${id}/`),
+  upload: (file: File, notes: string) => {
+    const form = new FormData();
+    form.append("task_type", "quiz");
+    form.append("file", file);
+    form.append("notes", notes);
+    return api<Script>("/scripts/", { method: "POST", body: form });
+  },
+  activate: (id: string) => api<Script>(`/scripts/${id}/activate/`, { method: "POST" }),
+};
+
+export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+export type Job = {
+  id: string;
+  task_type: string;
+  status: JobStatus;
+  source: "web" | "api";
+  script_version: number | null;
+  worker_name: string | null;
+  question_count: number | null;
+  error_message: string;
+  queued_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};
+
+export type JobEvent = {
+  level: "info" | "warning" | "error";
+  message: string;
+  progress_pct: number | null;
+  created_at: string;
+};
+
+export type JobDetail = Job & {
+  events: JobEvent[];
+  attachments: { kind: string; original_name: string; size_bytes: number }[];
+};
+
+export const jobs = {
+  list: () => api<Job[]>("/jobs/"),
+  get: (id: string) => api<JobDetail>(`/jobs/${id}/`),
+  // Questions come either as pasted text or as a .txt file.
+  submitQuiz: (input: { text: string } | { file: File }) => {
+    const form = new FormData();
+    form.append("task_type", "quiz");
+    if ("file" in input) form.append("file", input.file);
+    else form.append("text", input.text);
+    return api<JobDetail>("/jobs/", { method: "POST", body: form });
+  },
+  cancel: (id: string) => api<JobDetail>(`/jobs/${id}/cancel/`, { method: "POST" }),
+};
+
+// Turns a DRF error body into one readable line for the page.
+export function errorText(err: unknown): string {
+  if (!(err instanceof ApiError)) return "Something went wrong. Is the server running?";
+  const messages = Object.values(err.fields).flat();
+  return messages.length ? messages.join(" ") : `Request failed (${err.status}).`;
+}

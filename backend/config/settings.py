@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "accounts",
     "core",
     "workers",
+    "jobs",
 ]
 
 MIDDLEWARE = [
@@ -128,5 +129,9 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Uploaded files, like a job's input text. Local disk in v1.
+MEDIA_ROOT = env.path("DJANGO_MEDIA_ROOT", default=BASE_DIR / "media")
+MEDIA_URL = "media/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
