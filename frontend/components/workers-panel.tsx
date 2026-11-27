@@ -61,7 +61,7 @@ export default function WorkersPanel() {
             On your PC, run this command. The code works once and expires in 10 minutes.
           </p>
           <code className="mt-3 block rounded bg-neutral-100 px-3 py-2 font-mono text-sm dark:bg-neutral-900">
-            aiplatform-worker pair {pairing.code}
+            {`aiplatform-worker pair ${pairing.server ? `--server ${pairing.server} ` : ""}${pairing.code}`}
           </code>
           <p className="mt-3 text-sm text-neutral-500">Waiting for your PC...</p>
         </div>

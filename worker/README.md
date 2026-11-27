@@ -7,6 +7,8 @@ pip install -e .
 
 # On the website: Dashboard > Add a worker, then:
 aiplatform-worker pair K7MQ-2XPA            # add --server URL if not localhost:8000
+                                            # (the live site: --server https://<your-service>.onrender.com,
+                                            #  shown on the dashboard; not the vercel.app address)
 aiplatform-worker status
 aiplatform-worker run                       # stay online and wait for jobs
 aiplatform-worker ask "Say hi in Arabic"    # try the built-in model

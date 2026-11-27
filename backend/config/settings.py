@@ -24,6 +24,21 @@ SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS")
 
+# On Render, the service's own address (for example
+# ai-platform-api.onrender.com) is given to us, so it never has to be typed.
+RENDER_EXTERNAL_HOSTNAME = env("RENDER_EXTERNAL_HOSTNAME", default="")
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+# The address a PC worker pairs with. Workers talk to Django directly,
+# because Vercel cannot forward a WebSocket. Empty locally, where the CLI's
+# default (http://localhost:8000) is right.
+PUBLIC_API_URL = env("RENDER_EXTERNAL_URL", default="").rstrip("/")
+
+# Render ends HTTPS in front of Django and says so in this header. Without
+# it, Django would think every request is plain HTTP.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 # The browser only ever talks to the Next.js domain, which forwards /api
 # to Django (D-17). Django must trust that origin for CSRF checks.
 CSRF_TRUSTED_ORIGINS = env("DJANGO_CSRF_TRUSTED_ORIGINS")
@@ -51,6 +66,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves the admin's CSS and JS from Django itself in production.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -81,6 +98,7 @@ ASGI_APPLICATION = "config.asgi.application"
 
 # PostgreSQL (D-18), given as one URL, for example
 # postgres://user:password@localhost:5432/aiplatform
+# On Neon the URL ends with ?sslmode=require.
 DATABASES = {"default": env.db("DATABASE_URL")}
 
 # One server process in v1, so channel messages can live in memory.
@@ -106,6 +124,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
+        "accounts.permissions.DemoIsReadOnly",
     ],
     # Limits for endpoints that take guesses, like pairing codes.
     "DEFAULT_THROTTLE_RATES": {
@@ -129,7 +148,17 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # filled by collectstatic at build time
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": (
+            "django.contrib.staticfiles.storage.StaticFilesStorage"
+            if DEBUG
+            else "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        )
+    },
+}
 
 # Key for encrypting saved secrets like bot tokens (destinations/crypto.py).
 # Make one with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -139,3 +168,17 @@ FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY", default="")
 TELEGRAM_API_BASE = env("TELEGRAM_API_BASE", default="https://api.telegram.org").rstrip("/")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# The public demo account (D-24). Its login is shown on the website's login
+# page, so it is not a secret; the account is read-only.
+DEMO_EMAIL = "demo@example.com"
+DEMO_PASSWORD = "try-the-demo"
+
+# Errors go to the console, which is what Render's log page shows.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+}

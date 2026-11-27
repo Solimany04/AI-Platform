@@ -11,11 +11,12 @@ type Props = {
   submitLabel: string;
   onSubmit: (email: string, password: string) => Promise<unknown>;
   footer: { text: string; linkLabel: string; href: string };
+  children?: React.ReactNode; // shown under the footer, e.g. the demo login
 };
 
 // One form for both sign up and log in. Shows Django's field errors
 // under the matching input, and general errors above the button.
-export default function AuthForm({ title, submitLabel, onSubmit, footer }: Props) {
+export default function AuthForm({ title, submitLabel, onSubmit, footer, children }: Props) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -85,6 +86,7 @@ export default function AuthForm({ title, submitLabel, onSubmit, footer }: Props
           {footer.linkLabel}
         </Link>
       </p>
+      {children}
     </main>
   );
 }
