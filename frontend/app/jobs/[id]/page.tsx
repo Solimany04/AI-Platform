@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import PageShell from "@/components/page-shell";
 import { buttonSecondary, card, errorBox, formatTime, JOB_STATUS_STYLE } from "@/components/ui";
-import { errorText, JobDetail, jobs as jobsApi, Poll } from "@/lib/api";
+import { Delivery, destinations as destinationsApi, errorText, JobDetail, jobs as jobsApi, Poll } from "@/lib/api";
 
 const LEVEL_STYLE = {
   info: "text-neutral-700 dark:text-neutral-300",
@@ -40,6 +40,23 @@ function PollCard({ poll, number }: { poll: Poll; number: number }) {
   );
 }
 
+const DELIVERY_STYLE: Record<Delivery["status"], string> = {
+  pending: "bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300",
+  sending: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
+  sent: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
+  failed: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+};
+
+function deliveryText(d: Delivery, job: JobDetail): string {
+  const total = job.polls?.length ?? job.question_count ?? 0;
+  if (d.status === "pending") {
+    return job.status === "queued" || job.status === "running" ? "Waits for the job to finish." : "Not sent.";
+  }
+  if (d.status === "sending") return `Sending: ${d.sent_count} of ${total} polls.`;
+  if (d.status === "sent") return `Sent ${d.sent_count} polls.`;
+  return `Stopped after ${d.sent_count} of ${total} polls. ${d.last_error}`;
+}
+
 function JobView({ id }: { id: string }) {
   const [job, setJob] = useState<JobDetail | null>(null);
   const [error, setError] = useState("");
@@ -51,7 +68,11 @@ function JobView({ id }: { id: string }) {
       .catch((err) => setError(errorText(err)));
   }, [id]);
 
-  const open = job?.status === "queued" || job?.status === "running";
+  // Keep refreshing while the job runs or its polls are still going out.
+  const open =
+    job?.status === "queued" ||
+    job?.status === "running" ||
+    (job?.status === "succeeded" && job.deliveries.some((d) => d.status === "pending" || d.status === "sending"));
 
   // Refresh every 3 seconds while the job can still change.
   useEffect(() => {
@@ -62,6 +83,15 @@ function JobView({ id }: { id: string }) {
     const timer = setInterval(refresh, 3000);
     return () => clearInterval(timer);
   }, [open, refresh]);
+
+  async function handleRetry(delivery: Delivery) {
+    try {
+      await destinationsApi.retryDelivery(delivery.id);
+      refresh();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
 
   async function handleCancel() {
     try {
@@ -122,6 +152,34 @@ function JobView({ id }: { id: string }) {
         {job.error_message && <pre className={`${errorBox} whitespace-pre-wrap font-mono text-xs`}>{job.error_message}</pre>}
         {error && <p className={errorBox}>{error}</p>}
       </div>
+
+      {job.deliveries.length > 0 && (
+        <>
+          <h2 className="mt-8 text-lg font-semibold">Telegram</h2>
+          <ul className={`mt-3 divide-y divide-neutral-200 dark:divide-neutral-800 ${card}`}>
+            {job.deliveries.map((d) => (
+              <li key={d.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    {d.label} <span className="font-normal text-neutral-500">· {d.chat_title}</span>
+                  </p>
+                  <p className="text-neutral-500">{deliveryText(d, job)}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {d.status === "failed" && job.status === "succeeded" && (
+                    <button onClick={() => handleRetry(d)} className={buttonSecondary}>
+                      Retry
+                    </button>
+                  )}
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DELIVERY_STYLE[d.status]}`}>
+                    {d.status}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {job.polls && (
         <>

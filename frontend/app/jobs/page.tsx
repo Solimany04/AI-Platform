@@ -6,7 +6,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import PageShell from "@/components/page-shell";
 import { buttonPrimary, card, errorBox, formatTime, JOB_STATUS_STYLE } from "@/components/ui";
-import { errorText, Job, jobs as jobsApi } from "@/lib/api";
+import { Destination, destinations as destinationsApi, errorText, Job, jobs as jobsApi } from "@/lib/api";
 
 const PLACEHOLDER = `What is the capital of Egypt?
 A) Alexandria
@@ -25,13 +25,35 @@ function NewQuizForm() {
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [targets, setTargets] = useState<Destination[]>([]);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+
+  // Active destinations, all ticked by default.
+  useEffect(() => {
+    destinationsApi
+      .list()
+      .then((list) => {
+        const active = list.filter((d) => d.is_active);
+        setTargets(active);
+        setChosen(new Set(active.map((d) => d.id)));
+      })
+      .catch(() => setTargets([]));
+  }, []);
+
+  function toggle(id: string) {
+    const next = new Set(chosen);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setChosen(next);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const job = await jobsApi.submitQuiz(mode === "file" && file ? { file } : { text });
+      const input = mode === "file" && file ? { file } : { text };
+      const job = await jobsApi.submitQuiz(input, [...chosen]);
       router.push(`/jobs/${job.id}`);
     } catch (err) {
       setError(errorText(err));
@@ -74,6 +96,25 @@ function NewQuizForm() {
           className="block text-sm"
         />
       )}
+      <fieldset className="text-sm">
+        <legend className="text-neutral-500">Send the polls to</legend>
+        {targets.length === 0 ? (
+          <p className="mt-1 text-neutral-500">
+            Only this website.{" "}
+            <Link href="/destinations" className="underline">
+              Connect a Telegram bot
+            </Link>{" "}
+            to get them in a chat.
+          </p>
+        ) : (
+          targets.map((d) => (
+            <label key={d.id} className="mt-1 flex items-center gap-2">
+              <input type="checkbox" checked={chosen.has(d.id)} onChange={() => toggle(d.id)} />
+              {d.label} <span className="text-neutral-500">({d.chat_title})</span>
+            </label>
+          ))
+        )}
+      </fieldset>
       <button type="submit" disabled={!ready || busy} className={buttonPrimary}>
         {busy ? "Submitting..." : "Submit"}
       </button>

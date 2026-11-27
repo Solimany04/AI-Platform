@@ -76,7 +76,7 @@ class JobDetailView(APIView):
     def get(self, request, pk):
         job = get_object_or_404(
             Job.objects.select_related("task_type", "script", "worker", "result").prefetch_related(
-                "events", "attachments"
+                "events", "attachments", "deliveries__destination"
             ),
             pk=pk,
             user=request.user,
