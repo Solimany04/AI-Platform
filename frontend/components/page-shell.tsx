@@ -58,6 +58,15 @@ export default function PageShell({ title, children }: { title: string; children
           Log out
         </button>
       </nav>
+      {user.is_demo && (
+        <p className="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+          You are in the read-only demo account. Look around the sample quiz job, or{" "}
+          <Link href="/signup" className="font-medium underline">
+            create your own account
+          </Link>{" "}
+          to run jobs on your PC.
+        </p>
+      )}
       <h1 className="mt-8 text-2xl font-semibold tracking-tight">{title}</h1>
       {children(user)}
     </main>

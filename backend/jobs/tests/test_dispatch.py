@@ -1,6 +1,5 @@
 import pytest
 from django.contrib.auth import get_user_model
-from django.core.files.base import ContentFile
 
 from jobs import dispatch
 from jobs.models import Attachment, Job, Script, TaskType
@@ -9,11 +8,6 @@ from workers.models import LocalModel, Worker, hash_token
 
 User = get_user_model()
 POLL = {"question": "2 + 2?", "options": ["3", "4"], "correct_option_id": 1}
-
-
-@pytest.fixture(autouse=True)
-def media_in_tmp(settings, tmp_path):
-    settings.MEDIA_ROOT = tmp_path
 
 
 @pytest.fixture
@@ -35,7 +29,7 @@ def make_job(user, text="Q1?\nA) a\nB) b\n\nQ2?\nA) c\nB) d"):
     )
     job = Job.objects.create(user=user, task_type=quiz, script=script, params={"question_count": 2})
     Attachment.objects.create(
-        job=job, kind="quiz_source", file=ContentFile(text.encode(), name="input.txt"),
+        job=job, kind="quiz_source", content=text.encode(),
         original_name="pasted.txt", size_bytes=len(text.encode()), sha256="x",
     )
     return job

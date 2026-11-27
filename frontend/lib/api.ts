@@ -10,6 +10,7 @@ export type User = {
   email: string;
   username: string;
   date_joined: string;
+  is_demo: boolean;
 };
 
 // Django REST framework error bodies look like
@@ -90,7 +91,8 @@ export type Worker = {
 
 export type LocalModel = { name: string; runtime: string; is_available: boolean };
 
-export type PairingCode = { code: string; expires_at: string };
+// server is the address to pair with when it is not localhost (the live site).
+export type PairingCode = { code: string; expires_at: string; server: string | null };
 
 export const workers = {
   list: () => api<Worker[]>("/workers/"),

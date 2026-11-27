@@ -40,6 +40,9 @@ class User(AbstractUser):
 
     email = models.EmailField("email address", unique=True)
     username = models.CharField(max_length=150, blank=True)
+    # The public demo account (D-24). It can look at everything it owns but
+    # change nothing; see accounts/permissions.py.
+    is_demo = models.BooleanField(default=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []  # asked by createsuperuser besides email and password

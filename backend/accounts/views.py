@@ -57,6 +57,8 @@ class LoginView(APIView):
 
 
 class LogoutView(APIView):
+    # Only IsAuthenticated, not the read-only demo rule: the demo account
+    # must still be able to log out.
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

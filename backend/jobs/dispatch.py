@@ -60,9 +60,7 @@ def claim_next_job(worker) -> dict | None:
         job.save(update_fields=["status", "worker", "local_model", "started_at"])
 
     job.log(f"Started on {worker.name}.")
-    attachment = job.attachments.first()
-    with attachment.file.open("rb") as f:
-        text = f.read().decode("utf-8")
+    text = job.attachments.first().text()
     return {
         "type": "job",
         "job_id": str(job.id),

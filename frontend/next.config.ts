@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 // Where Django runs. Locally that is the dev server on port 8000;
-// on Vercel it is set to the hosted backend's URL (M6).
+// on Vercel it is set to the Render address (render.yaml, D-23).
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {

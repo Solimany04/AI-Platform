@@ -46,3 +46,27 @@ The home page says "API is up" when the frontend reaches Django.
 cd backend && pytest
 cd frontend && npm run lint && npm run build
 ```
+
+## Deploy (free)
+
+The live demo runs on three free services (D-23): the website on Vercel,
+Django on Render and PostgreSQL on Neon. Both Vercel and Render redeploy
+by themselves after a merge to `main` once CI passes.
+
+1. **Neon**: create a project in the Frankfurt region. Under "Connect",
+   turn connection pooling off and copy the connection string.
+2. **Render**: New > Blueprint, pick this repo. `render.yaml` creates the
+   `ai-platform-api` service and asks for:
+   - `DATABASE_URL`: the Neon string
+   - `FIELD_ENCRYPTION_KEY`: make one with the command in `backend/.env.example`; keep a copy
+   - `DJANGO_CSRF_TRUSTED_ORIGINS`: the Vercel address, e.g. `https://ai-platform.vercel.app`
+   - `DJANGO_SUPERUSER_EMAIL` and `DJANGO_SUPERUSER_PASSWORD`: your login for `/admin/` on the Render address
+3. **Vercel**: import the repo, set Root Directory to `frontend` and
+   `BACKEND_URL` to the Render address. To wait for CI, turn on
+   Deployment Checks in the project settings.
+
+Each Render build runs migrations and rebuilds the read-only demo account
+(`python manage.py seed_demo`); its login is shown on the login page. PC
+workers pair with the Render address, because Vercel cannot forward
+WebSockets. The free server sleeps after 15 idle minutes, so the first
+visit after that takes about a minute.

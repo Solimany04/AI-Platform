@@ -15,11 +15,6 @@ TOKEN = "worker-secret-token"
 POLL = {"question": "2 + 2?", "options": ["3", "4"], "correct_option_id": 1}
 
 
-@pytest.fixture(autouse=True)
-def media_in_tmp(settings, tmp_path):
-    settings.MEDIA_ROOT = tmp_path
-
-
 @database_sync_to_async
 def setup_user():
     user = User.objects.create_user(email="ana@example.com", password="x")

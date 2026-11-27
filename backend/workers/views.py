@@ -1,5 +1,6 @@
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.conf import settings
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -27,7 +28,10 @@ class PairingCodeView(APIView):
 
     def post(self, request):
         pairing = PairingCode.issue(request.user)
-        return Response(PairingCodeSerializer(pairing).data, status=status.HTTP_201_CREATED)
+        # The website shows this in the pair command, when the server is
+        # not on localhost (workers connect to Django directly).
+        data = {**PairingCodeSerializer(pairing).data, "server": settings.PUBLIC_API_URL or None}
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class PairView(APIView):

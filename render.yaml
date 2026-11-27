@@ -1,0 +1,51 @@
+# Render Blueprint for the Django core (D-23). In Render: New > Blueprint,
+# pick this repo. Render reads this file and creates the service. Values
+# marked `sync: false` are asked for once, in the dashboard; they are
+# secrets or addresses, so they never live in the repo.
+services:
+  - type: web
+    name: ai-platform-api
+    runtime: python
+    plan: free
+    region: frankfurt # same region as the Neon database
+    rootDir: backend
+    # Deploy only after GitHub Actions CI passes on main (D-24).
+    autoDeployTrigger: checksPass
+    # Website-only changes do not redeploy the server.
+    buildFilter:
+      paths:
+        - backend/**
+        - examples/**
+        - render.yaml
+    # Migrations and the demo reset run at build time, so waking from sleep
+    # stays fast. The demo account is rebuilt on every deploy.
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      python manage.py collectstatic --noinput &&
+      python manage.py migrate --noinput &&
+      python manage.py seed_demo &&
+      python manage.py ensure_admin
+    # Daphne is the ASGI server Channels needs for the worker WebSocket.
+    startCommand: daphne -b 0.0.0.0 -p $PORT config.asgi:application
+    healthCheckPath: /api/health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      # Neon connection string (pooling off), ending in ?sslmode=require.
+      - key: DATABASE_URL
+        sync: false
+      # Fernet key for saved bot tokens. Keep a copy: losing it makes them unreadable.
+      - key: FIELD_ENCRYPTION_KEY
+        sync: false
+      # The website's address, for example https://ai-platform.vercel.app
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        sync: false
+      # Your login for /admin/ (Render's free plan has no shell for createsuperuser).
+      - key: DJANGO_SUPERUSER_EMAIL
+        sync: false
+      - key: DJANGO_SUPERUSER_PASSWORD
+        sync: false

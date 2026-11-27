@@ -11,11 +11,6 @@ User = get_user_model()
 QUESTIONS = "What is 2 + 2?\nA) 3\nB) 4\nAnswer: B\n\n\nCapital of Egypt?\n1- Cairo\n2- Giza\nAnswer: Cairo\n"
 
 
-@pytest.fixture(autouse=True)
-def media_in_tmp(settings, tmp_path):
-    settings.MEDIA_ROOT = tmp_path
-
-
 @pytest.fixture
 def user():
     return User.objects.create_user(email="ana@example.com", password="x")
@@ -55,7 +50,7 @@ class TestSubmit:
         assert body["attachments"] == [{"kind": "quiz_source", "original_name": "pasted.txt", "size_bytes": len(QUESTIONS.encode())}]
         assert "2 questions" in body["events"][0]["message"]
         job = Job.objects.get(pk=body["id"])
-        assert job.attachments.get().file.read().decode() == QUESTIONS
+        assert job.attachments.get().text() == QUESTIONS
 
     def test_txt_file_upload(self, web, script):
         res = submit(web, file=SimpleUploadedFile("week1.txt", QUESTIONS.encode()))
