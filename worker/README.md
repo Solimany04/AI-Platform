@@ -1,10 +1,26 @@
 # Worker
 
 Python command-line app that runs jobs on your own PC (D-12, D-13).
+Needs Python 3.11 or newer.
+
+## Install
+
+Linux and macOS: `pip install -e .` (builds llama.cpp, a few minutes).
+
+Windows: pip cannot build llama.cpp without a C++ compiler, so use the
+ready-made CPU build of `llama-cpp-python`:
+
+```bat
+pip install -e . --prefer-binary --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+```
+
+If that still tries to compile and fails, install "Visual Studio Build
+Tools" with the "Desktop development with C++" workload, then run
+`pip install -e .` again.
+
+## Use
 
 ```bash
-pip install -e .
-
 # On the website: Dashboard > Add a worker, then:
 aiplatform-worker pair K7MQ-2XPA            # add --server URL if not localhost:8000
 aiplatform-worker status

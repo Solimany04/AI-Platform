@@ -2,7 +2,7 @@
 name = "aiplatform-worker"
 version = "0.1.0"
 description = "PC worker: runs your AI Platform jobs with a local model (D-12, D-13)."
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 dependencies = [
     "websockets>=14,<18",
     # llama.cpp engine (D-13). Installing it compiles llama.cpp, which
