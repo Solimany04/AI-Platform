@@ -23,4 +23,31 @@ SHA-256, and runs it with llama.cpp. `run` reports the model to the
 website. Installing the worker compiles llama.cpp, which takes a few
 minutes the first time.
 
+## Windows
+
+Use Python 3.12 and a virtual environment (cmd):
+
+```
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+pip install -e .
+```
+
+Installing llama.cpp on Windows needs a C++ compiler unless you use a
+prebuilt wheel. Newer prebuilt CPU wheels can crash on CPUs without
+AVX-512 ("Windows Error 0xc000001d", illegal instruction) when the model
+loads. Version 0.3.2 works without a compiler:
+
+```
+pip install "llama-cpp-python==0.3.2" --force-reinstall --no-deps --only-binary llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+```
+
+To build the latest version for your own CPU instead, install Visual
+Studio Build Tools with "Desktop development with C++", then:
+
+```
+set CMAKE_ARGS=-DGGML_NATIVE=ON
+pip install "llama-cpp-python>=0.3,<0.4" --force-reinstall --no-deps --no-cache-dir --no-binary llama-cpp-python
+```
+
 Tests: `pip install -e ".[dev]" && pytest`
