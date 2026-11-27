@@ -37,7 +37,7 @@ def websocket_url(server: str) -> str:
     return base.rstrip("/") + "/ws/worker/"
 
 
-async def session(url: str, token: str, heartbeat: float = HEARTBEAT_SECONDS) -> None:
+async def session(url: str, token: str, heartbeat: float = HEARTBEAT_SECONDS, models: list | None = None) -> None:
     """One connection, from open to close."""
     async with connect(url, additional_headers={"Authorization": f"Bearer {token}"}) as ws:
 
@@ -52,6 +52,8 @@ async def session(url: str, token: str, heartbeat: float = HEARTBEAT_SECONDS) ->
                 message = json.loads(raw)
                 if message.get("type") == "welcome":
                     log.info("Connected as '%s'. Waiting for jobs. Press Ctrl+C to stop.", message["name"])
+                    # Tell the core which local models this PC can run.
+                    await ws.send(json.dumps({"type": "models", "models": models or []}))
                 elif message.get("type") == "revoked":
                     log.error("This worker was revoked on the website.")
         except ConnectionClosed:
@@ -63,12 +65,12 @@ async def session(url: str, token: str, heartbeat: float = HEARTBEAT_SECONDS) ->
             raise Unauthorized()
 
 
-async def run_forever(server: str, token: str) -> None:
+async def run_forever(server: str, token: str, models: list | None = None) -> None:
     url = websocket_url(server)
     backoff = 1
     while True:
         try:
-            await session(url, token)
+            await session(url, token, models=models)
             backoff = 1  # a clean session resets the wait
             log.warning("Disconnected. Reconnecting...")
         except Unauthorized:

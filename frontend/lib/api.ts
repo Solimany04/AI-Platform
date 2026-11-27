@@ -83,7 +83,10 @@ export type Worker = {
   status: "online" | "offline" | "revoked";
   last_seen_at: string | null;
   created_at: string;
+  models: LocalModel[];
 };
+
+export type LocalModel = { name: string; runtime: string; is_available: boolean };
 
 export type PairingCode = { code: string; expires_at: string };
 

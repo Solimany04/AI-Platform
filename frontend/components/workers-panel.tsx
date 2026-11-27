@@ -80,6 +80,11 @@ export default function WorkersPanel() {
                 <p className="text-sm text-neutral-500">
                   {worker.os}, version {worker.app_version}
                 </p>
+                <p className="text-sm text-neutral-500">
+                  Model:{" "}
+                  {worker.models.filter((m) => m.is_available).map((m) => `${m.name} (${m.runtime})`).join(", ") ||
+                    "none reported yet"}
+                </p>
               </div>
               <div className="flex shrink-0 items-center gap-3">
                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[worker.status]}`}>

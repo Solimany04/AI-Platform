@@ -2,7 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import PairingCode, Worker, hash_token, normalize_code
+from .models import LocalModel, PairingCode, Worker, hash_token, normalize_code
 
 
 class PairingCodeSerializer(serializers.ModelSerializer):
@@ -13,12 +13,19 @@ class PairingCodeSerializer(serializers.ModelSerializer):
         fields = ["code", "expires_at"]
 
 
+class LocalModelSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LocalModel
+        fields = ["name", "runtime", "is_available"]
+
+
 class WorkerSerializer(serializers.ModelSerializer):
     status = serializers.CharField(source="live_status")
+    models = LocalModelSerializer(source="local_models", many=True, read_only=True)
 
     class Meta:
         model = Worker
-        fields = ["id", "name", "os", "app_version", "status", "last_seen_at", "created_at"]
+        fields = ["id", "name", "os", "app_version", "status", "last_seen_at", "created_at", "models"]
         read_only_fields = fields
 
 

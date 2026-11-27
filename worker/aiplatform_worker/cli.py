@@ -4,8 +4,9 @@ Command-line entry point for the PC worker.
   aiplatform-worker pair K7MQ-2XPA     link this PC to your account
   aiplatform-worker status             show which account this PC is linked to
   aiplatform-worker run                stay connected and wait for jobs
+  aiplatform-worker ask "Hello"        try the built-in model on this PC
 
-The built-in model (M2c) comes next.
+The first `run` or `ask` downloads the built-in model (about 1 GB).
 """
 
 import argparse
@@ -51,16 +52,54 @@ def cmd_status(args) -> int:
     return 0
 
 
+def show_progress(done: int, total: int) -> None:
+    if total:
+        print(f"\rDownloading model: {done * 100 // total}% of {total // 1_000_000} MB", end="", flush=True)
+        if done >= total:
+            print()
+
+
+def load_engine():
+    """Download the model if needed, then load it. Returns None on failure."""
+    from .model import DEFAULT_MODEL, DownloadError, Engine, ensure_model, model_path
+
+    if not model_path().exists():
+        print(f"First run: getting the built-in model {DEFAULT_MODEL.name}.")
+    try:
+        path = ensure_model(progress=show_progress)
+    except DownloadError as err:
+        print(err, file=sys.stderr)
+        return None
+    print("Loading model...")
+    try:
+        return Engine(path)
+    except Exception as err:  # llama.cpp raises plain errors for bad files
+        print(f"Could not load the model ({err}). Delete {path} and run again to re-download.", file=sys.stderr)
+        return None
+
+
+def cmd_ask(args) -> int:
+    engine = load_engine()
+    if engine is None:
+        return 1
+    print(engine.chat(args.prompt))
+    return 0
+
+
 def cmd_run(args) -> int:
     from .link import Unauthorized, run_forever
+    from .model import describe
 
     data = config.load()
     if data is None:
         print("Not paired yet. Get a code on the website, then run: aiplatform-worker pair CODE")
         return 1
+    engine = load_engine()
+    if engine is None:
+        return 1
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     try:
-        asyncio.run(run_forever(data["server"], data["token"]))
+        asyncio.run(run_forever(data["server"], data["token"], models=[describe()]))
     except Unauthorized:
         print("The server rejected this worker's token (revoked or unknown). Pair again with a new code.")
         return 1
@@ -85,6 +124,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="stay connected to the website and wait for jobs")
     run.set_defaults(func=cmd_run)
+
+    ask = sub.add_parser("ask", help="send one prompt to the built-in model and print the answer")
+    ask.add_argument("prompt")
+    ask.set_defaults(func=cmd_ask)
     return parser
 
 

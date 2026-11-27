@@ -49,6 +49,31 @@ class TestWorkerSocket:
         await ws.disconnect()
         assert (await reload(worker)).status == "offline"
 
+    async def test_worker_reports_its_models(self):
+        worker = await make_worker()
+        ws = connect()
+        await ws.connect()
+        await ws.receive_json_from()  # welcome
+
+        await ws.send_json_to(
+            {"type": "models", "models": [{"name": "qwen2.5-1.5b", "runtime": "llama.cpp", "is_available": True}]}
+        )
+        await ws.send_json_to({"type": "heartbeat"})
+        await ws.receive_json_from()  # the ack proves the models message was handled first
+
+        @database_sync_to_async
+        def models():
+            return list(worker.local_models.values("name", "runtime", "is_available"))
+
+        assert await models() == [{"name": "qwen2.5-1.5b", "runtime": "llama.cpp", "is_available": True}]
+
+        # A later report without that model marks it unavailable.
+        await ws.send_json_to({"type": "models", "models": []})
+        await ws.send_json_to({"type": "heartbeat"})
+        await ws.receive_json_from()
+        assert (await models())[0]["is_available"] is False
+        await ws.disconnect()
+
     @pytest.mark.parametrize("token", [None, "wrong-token"])
     async def test_missing_or_wrong_token_is_closed(self, token):
         await make_worker()

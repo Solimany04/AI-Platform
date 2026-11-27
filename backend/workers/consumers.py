@@ -14,7 +14,7 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.utils import timezone
 
-from .models import Worker, hash_token
+from .models import LocalModel, Worker, hash_token
 
 # Close codes in the 4000-4999 range are free for applications to use.
 CLOSE_UNAUTHORIZED = 4001
@@ -50,9 +50,12 @@ class WorkerConsumer(AsyncJsonWebsocketConsumer):
         await self.send_json({"type": "welcome", "worker_id": str(self.worker.id), "name": self.worker.name})
 
     async def receive_json(self, content, **kwargs):
-        if content.get("type") == "heartbeat":
+        kind = content.get("type")
+        if kind == "heartbeat":
             await self.mark(Worker.Status.ONLINE)
             await self.send_json({"type": "heartbeat_ack"})
+        elif kind == "models":
+            await self.save_models(content.get("models") or [])
 
     async def disconnect(self, code):
         if getattr(self, "worker", None) is None:
@@ -81,6 +84,23 @@ class WorkerConsumer(AsyncJsonWebsocketConsumer):
         Worker.objects.filter(pk=self.worker.pk).exclude(status=Worker.Status.REVOKED).update(
             status=status, last_seen_at=timezone.now()
         )
+
+    @database_sync_to_async
+    def save_models(self, reported):
+        """Replace what we know about this worker's models with its report."""
+        names = []
+        for item in reported[:20]:  # a worker has a handful at most
+            if not isinstance(item, dict) or not item.get("name"):
+                continue
+            name = str(item["name"])[:200]
+            names.append(name)
+            LocalModel.objects.update_or_create(
+                worker=self.worker,
+                name=name,
+                defaults={"runtime": str(item.get("runtime", ""))[:50], "is_available": bool(item.get("is_available", True))},
+            )
+        # Models the worker no longer reports stay listed but unavailable.
+        LocalModel.objects.filter(worker=self.worker).exclude(name__in=names).update(is_available=False)
 
     @database_sync_to_async
     def mark_offline_unless_revoked(self):

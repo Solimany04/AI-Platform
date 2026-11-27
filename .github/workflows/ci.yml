@@ -74,5 +74,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          # Caches the compiled llama-cpp-python wheel, so only the
+          # first run pays the few minutes it takes to build llama.cpp.
+          cache: pip
+          cache-dependency-path: worker/pyproject.toml
       - run: pip install -e ".[dev]"
       - run: pytest
