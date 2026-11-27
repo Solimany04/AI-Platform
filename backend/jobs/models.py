@@ -136,12 +136,17 @@ class Job(models.Model):
 
 
 def attachment_path(instance, filename):
-    # One folder per job; the original name is kept in original_name.
+    # Only migration 0001 uses this (files used to live on disk). Kept so
+    # old migrations still load.
     return f"jobs/{instance.job_id}/{uuid.uuid4().hex}.txt"
 
 
 class Attachment(models.Model):
-    """An input file for a job. Pasted text is saved as a file too."""
+    """An input file for a job. Pasted text is saved as a file too.
+
+    The bytes live in the database, not on disk: the free server's disk is
+    wiped on every restart (D-23). Inputs are capped at 1 MB (inputs.py).
+    """
 
     class Kind(models.TextChoices):
         QUIZ_SOURCE = "quiz_source"
@@ -149,12 +154,15 @@ class Attachment(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="attachments")
-    file = models.FileField(upload_to=attachment_path)
+    content = models.BinaryField()
     kind = models.CharField(max_length=20, choices=Kind.choices)
     original_name = models.CharField(max_length=255)
     size_bytes = models.PositiveIntegerField()
     sha256 = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def text(self) -> str:
+        return bytes(self.content).decode("utf-8")
 
     def __str__(self):
         return self.original_name

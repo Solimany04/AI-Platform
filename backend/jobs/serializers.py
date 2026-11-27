@@ -1,6 +1,5 @@
 import hashlib
 
-from django.core.files.base import ContentFile
 from django.db import transaction
 from rest_framework import serializers
 
@@ -183,7 +182,7 @@ class JobCreateSerializer(serializers.Serializer):
             Attachment.objects.create(
                 job=job,
                 kind=Attachment.Kind.QUIZ_SOURCE,
-                file=ContentFile(content, name="input.txt"),
+                content=content,
                 original_name=data["original_name"][:255],
                 size_bytes=len(content),
                 sha256=hashlib.sha256(content).hexdigest(),

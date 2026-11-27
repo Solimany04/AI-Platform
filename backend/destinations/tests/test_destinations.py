@@ -40,8 +40,7 @@ class FakeTelegram:
 
 
 @pytest.fixture(autouse=True)
-def fake(monkeypatch, settings, tmp_path):
-    settings.MEDIA_ROOT = tmp_path
+def fake(monkeypatch, settings):
     settings.DELIVERY_INLINE = True
     fake = FakeTelegram()
     monkeypatch.setattr(telegram, "call", fake)

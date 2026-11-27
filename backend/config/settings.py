@@ -138,8 +138,4 @@ FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY", default="")
 # Telegram Bot API address. Only tests and local fakes change it.
 TELEGRAM_API_BASE = env("TELEGRAM_API_BASE", default="https://api.telegram.org").rstrip("/")
 
-# Uploaded files, like a job's input text. Local disk in v1.
-MEDIA_ROOT = env.path("DJANGO_MEDIA_ROOT", default=BASE_DIR / "media")
-MEDIA_URL = "media/"
-
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
