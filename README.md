@@ -13,6 +13,7 @@ Telegram, the dashboard or a webhook.
 | `backend/` | Django core: REST API, accounts, jobs; Channels for the worker WebSocket |
 | `frontend/` | Next.js website; forwards `/api` to Django so both share one domain |
 | `worker/` | Python CLI that runs jobs on your PC with a built-in local model |
+| `examples/` | Sample quiz script (`run(text, llm)`) and sample questions to try a quiz job |
 
 ## Run it locally
 
