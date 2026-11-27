@@ -145,9 +145,17 @@ export type JobEvent = {
   created_at: string;
 };
 
+export type Poll = {
+  question: string;
+  options: string[];
+  correct_option_id: number;
+  explanation?: string;
+};
+
 export type JobDetail = Job & {
   events: JobEvent[];
   attachments: { kind: string; original_name: string; size_bytes: number }[];
+  polls: Poll[] | null; // set when the job succeeded
 };
 
 export const jobs = {

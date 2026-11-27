@@ -17,6 +17,13 @@ by your user only. `run` keeps a WebSocket open to the server, sends a
 heartbeat every 30 seconds and reconnects if the network drops. If the
 worker is revoked on the website, `run` stops.
 
+Jobs (M3b): while `run` is on, the worker takes your queued jobs one at a
+time. It runs your uploaded script's `run(text, llm)` with the built-in
+model, sends progress lines to the website, and sends back the result.
+Cancel on the website stops the script at its next model call. If the PC
+disconnects mid-job, the job fails and you can submit it again. See
+`examples/quiz_script.py` for a script.
+
 Built-in model (D-13): the first `run` or `ask` downloads Qwen2.5 1.5B
 Instruct (Q4_K_M GGUF, about 1 GB) to `~/.aiplatform/models/`, checks its
 SHA-256, and runs it with llama.cpp. `run` reports the model to the

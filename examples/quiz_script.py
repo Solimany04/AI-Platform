@@ -6,7 +6,8 @@ Your PC worker calls run(text, llm):
 - text: everything you pasted or uploaded for the job.
 - llm:  the local model. llm.chat(messages, schema=None) returns the
         model's reply as a string. With a JSON schema, the reply is
-        forced to match it.
+        forced to match it. llm.report(message, progress_pct=None) shows
+        a progress line on the website.
 
 run returns a list of polls. Each poll is a dict:
     {"question": str, "options": [str, ...], "correct_option_id": int,
@@ -68,4 +69,12 @@ def to_poll(block, llm):
 
 
 def run(text, llm):
-    return [to_poll(block, llm) for block in split_questions(text)]
+    blocks = split_questions(text)
+    polls = []
+    for number, block in enumerate(blocks, start=1):
+        llm.report(f"Question {number} of {len(blocks)}", (number - 1) * 100 // len(blocks))
+        try:
+            polls.append(to_poll(block, llm))
+        except (ValueError, KeyError) as err:  # json errors are ValueErrors too
+            raise ValueError(f"Question {number}: {err}") from None
+    return polls

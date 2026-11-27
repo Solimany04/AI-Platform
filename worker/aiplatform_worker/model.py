@@ -88,9 +88,13 @@ class Engine:
         self._llm = Llama(model_path=str(path), n_ctx=n_ctx, verbose=False)
 
     def chat(self, prompt: str, max_tokens: int = 512) -> str:
+        return self.complete([{"role": "user", "content": prompt}], max_tokens=max_tokens)
+
+    def complete(self, messages: list[dict], schema: dict | None = None, max_tokens: int = 1024) -> str:
+        """Chat completion. With a JSON schema, llama.cpp forces the reply to match it."""
+        extra = {"response_format": {"type": "json_object", "schema": schema}} if schema else {}
         result = self._llm.create_chat_completion(
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=max_tokens,
+            messages=messages, max_tokens=max_tokens, temperature=0, **extra
         )
         return result["choices"][0]["message"]["content"].strip()
 

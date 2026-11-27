@@ -178,3 +178,16 @@ class JobEvent(models.Model):
 
     def __str__(self):
         return self.message
+
+
+class Result(models.Model):
+    """What a finished job produced. For a quiz: the list of polls."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    job = models.OneToOneField(Job, on_delete=models.CASCADE, related_name="result")
+    output = models.JSONField()
+    output_text = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Result of {self.job_id}"

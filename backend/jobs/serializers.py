@@ -107,10 +107,16 @@ class JobSerializer(serializers.ModelSerializer):
 class JobDetailSerializer(JobSerializer):
     events = JobEventSerializer(many=True, read_only=True)
     attachments = AttachmentSerializer(many=True, read_only=True)
+    polls = serializers.SerializerMethodField()
 
     class Meta(JobSerializer.Meta):
-        fields = JobSerializer.Meta.fields + ["events", "attachments"]
+        fields = JobSerializer.Meta.fields + ["events", "attachments", "polls"]
         read_only_fields = fields
+
+
+    def get_polls(self, job):
+        result = getattr(job, "result", None)  # one-to-one: missing until the job succeeds
+        return result.output if result else None
 
 
 class JobCreateSerializer(serializers.Serializer):
@@ -171,5 +177,6 @@ class JobCreateSerializer(serializers.Serializer):
                 size_bytes=len(content),
                 sha256=hashlib.sha256(content).hexdigest(),
             )
-            job.log(f"Queued with {data['question_count']} questions. Waiting for your PC worker.")
+            count = data["question_count"]
+            job.log(f"Queued with {count} question{'' if count == 1 else 's'}. Waiting for your PC worker.")
         return job
