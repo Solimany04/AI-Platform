@@ -24,10 +24,11 @@ rem With only one account on the site, it is picked without asking.
 for /f "delims=" %%c in ('%MANAGE% pairing_code 2^>nul') do set "CODE=%%c"
 if defined CODE goto :do_pair
 :ask_email
-echo   Sign up on the website first if you have not, then type your account email.
+echo   Sign up on the website first if you have not. Then type your account
+echo   email, or just press Enter if yours is the only account.
 set "EMAIL="
 set /p EMAIL=Email: 
-if "%EMAIL%"=="" goto :ask_email
+if "%EMAIL%"=="" goto :pair
 for /f "delims=" %%c in ('%MANAGE% pairing_code --email "%EMAIL%"') do set "CODE=%%c"
 if not defined CODE goto :ask_email
 :do_pair
