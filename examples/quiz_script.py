@@ -27,6 +27,8 @@ How the model is kept on track:
 - The reply is checked (number in range, matches the text, Telegram's
   length limits). If something is wrong, the model is told what and asked
   to fix it, up to MAX_ATTEMPTS times in total.
+- A question that still fails is skipped (the job page says which and
+  why); the job fails only if every question does.
 """
 
 import json
@@ -187,14 +189,23 @@ def to_poll(block, llm):
 
 
 def run(text, llm):
+    """
+    A question the model can't get right is skipped, and the job page says
+    which one and why, so the other questions are still sent.
+    """
     blocks = split_questions(text)
     if not blocks:
         raise ValueError("No questions found. Put one question per block, with a blank line between blocks.")
-    polls = []
+    polls, skipped = [], []
     for number, block in enumerate(blocks, start=1):
         llm.report(f"Question {number} of {len(blocks)}", (number - 1) * 100 // len(blocks))
         try:
             polls.append(to_poll(block, llm))
         except (ValueError, KeyError) as err:
-            raise ValueError(f"Question {number}: {err}") from None
+            skipped.append(number)
+            llm.report(f"Skipped question {number}: {err}")
+    if not polls:
+        raise ValueError("Every question failed; see the skipped lines above.")
+    if skipped:
+        llm.report(f"Done with {len(polls)} of {len(blocks)} questions. Skipped: {', '.join(map(str, skipped))}.")
     return polls
