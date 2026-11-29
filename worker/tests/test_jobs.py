@@ -14,15 +14,26 @@ QUESTIONS = "What is 2 + 2?\nA) 3\nB) 4\nAnswer: B\n\nCapital of Egypt?\n1- Giza
 
 
 class FakeEngine:
-    """Stands in for llama.cpp: returns a fixed reply and records the calls."""
+    """Stands in for llama.cpp: answers every question with option 2, or with the given replies in turn."""
 
-    def __init__(self, reply=None):
+    def __init__(self, replies=None):
         self.calls = []
-        self.reply = reply or {"question": "Pick one", "options": ["x", "y"], "answer": "y", "explanation": ""}
+        self.replies = list(replies or [])
 
     def complete(self, messages, schema=None, max_tokens=1024):
         self.calls.append((messages, schema))
-        return json.dumps(self.reply)
+        if self.replies:
+            return json.dumps(self.replies.pop(0))
+        question = messages[-1]["content"].splitlines()[0]
+        return json.dumps(
+            {
+                "question": question,
+                "options": ["first", "second"],
+                "correct_answer": "second",
+                "correct_option_id": 1,
+                "explanation": "",
+            }
+        )
 
 
 def job(code, text=QUESTIONS, version=1):
@@ -37,41 +48,40 @@ def run(code, text=QUESTIONS, engine=None, cancelled=None):
     return output, reports
 
 
-def test_sample_script_reads_usual_format_without_the_model():
+def test_sample_script_turns_questions_into_polls():
     engine = FakeEngine()
     polls, reports = run(SAMPLE.read_text(), engine=engine)
     assert polls == [
-        {"question": "What is 2 + 2?", "options": ["3", "4"], "correct_option_id": 1},
-        {"question": "Capital of Egypt?", "options": ["Giza", "Cairo"], "correct_option_id": 1},
+        {"question": "What is 2 + 2?", "options": ["first", "second"], "correct_option_id": 1},
+        {"question": "Capital of Egypt?", "options": ["first", "second"], "correct_option_id": 1},
     ]
     assert reports == [("Running your script v1.", 0), ("Question 1 of 2", 0), ("Question 2 of 2", 50)]
-    assert engine.calls == []
+    messages, schema = engine.calls[0]
+    assert len(engine.calls) == 2  # one model call per question
+    assert schema["additionalProperties"] is False  # strict JSON
+    assert messages[0]["role"] == "system" and messages[-1]["content"].startswith("What is 2 + 2?")
 
 
-def test_sample_script_reads_arabic_labels_and_explanations():
-    text = "ما عاصمة مصر؟\nأ) الإسكندرية\nب) القاهرة\nالإجابة: ب\nالشرح: القاهرة هي العاصمة."
-    polls, _ = run(SAMPLE.read_text(), text=text)
-    assert polls == [
-        {
-            "question": "ما عاصمة مصر؟",
-            "options": ["الإسكندرية", "القاهرة"],
-            "correct_option_id": 1,
-            "explanation": "القاهرة هي العاصمة.",
-        }
-    ]
+def test_sample_script_keeps_the_explanation():
+    reply = {"question": "Q", "options": ["a", "b"], "correct_answer": "a", "correct_option_id": 0, "explanation": "Why."}
+    polls, _ = run(SAMPLE.read_text(), text="Q\nA) a\nB) b\nAnswer: A", engine=FakeEngine([reply]))
+    assert polls == [{"question": "Q", "options": ["a", "b"], "correct_option_id": 0, "explanation": "Why."}]
 
 
-def test_sample_script_asks_the_model_for_other_formats():
-    engine = FakeEngine()
-    polls, _ = run(SAMPLE.read_text(), text="Pick one: x or y? It is y", engine=engine)
-    assert polls == [{"question": "Pick one", "options": ["x", "y"], "correct_option_id": 1}]
-    assert engine.calls[0][1]["required"] == ["question", "options", "answer", "explanation"]  # schema passed
+def test_sample_script_asks_the_model_to_fix_a_wrong_number():
+    wrong = {"question": "Q", "options": ["a", "b"], "correct_answer": "b", "correct_option_id": 0, "explanation": ""}
+    fixed = dict(wrong, correct_option_id=1)
+    engine = FakeEngine([wrong, fixed])
+    polls, _ = run(SAMPLE.read_text(), text="Q\nA) a\nB) b\nAnswer: B", engine=engine)
+    assert polls[0]["correct_option_id"] == 1
+    feedback = engine.calls[1][0][-1]["content"]
+    assert feedback.startswith("Your JSON has a problem") and "options[0]" in feedback
 
 
-def test_sample_script_rejects_text_the_model_made_up():
-    engine = FakeEngine({"question": "Pick one", "options": ["x", "z"], "answer": "z", "explanation": ""})
-    with pytest.raises(ScriptError, match="Question 1: the model changed the text"):
-        run(SAMPLE.read_text(), text="Pick one: x or y? It is y", engine=engine)
+def test_sample_script_gives_up_after_two_bad_replies():
+    bad = {"question": "Q", "options": ["a", "b"], "correct_answer": "a", "correct_option_id": 5, "explanation": ""}
+    with pytest.raises(ScriptError, match="Question 1: correct_option_id is 5"):
+        run(SAMPLE.read_text(), text="Q\nA) a\nB) b", engine=FakeEngine([bad, bad]))
 
 
 def test_script_error_shows_the_script_line():
