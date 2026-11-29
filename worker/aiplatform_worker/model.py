@@ -25,13 +25,17 @@ class ModelSpec:
     runtime: str = "llama.cpp"
 
 
-# Chosen by the owner for v1, 2026-11-27: small, runs on CPU, handles
-# Arabic and English. About 1 GB.
+# Chosen by the owner, 2026-11-29 (replaces Qwen2.5 1.5B, which was
+# too weak for quizzes): runs on CPU with llama-cpp-python 0.3.2,
+# handles Arabic and English. About 2 GB.
 DEFAULT_MODEL = ModelSpec(
-    name="qwen2.5-1.5b-instruct (Q4_K_M)",
-    filename="qwen2.5-1.5b-instruct-q4_k_m.gguf",
-    url="https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    name="qwen2.5-3b-instruct (Q4_K_M)",
+    filename="qwen2.5-3b-instruct-q4_k_m.gguf",
+    url="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
 )
+
+# Earlier built-in models. Deleted once the new one is in place, to free disk space.
+OLD_MODEL_FILES = ["qwen2.5-1.5b-instruct-q4_k_m.gguf"]
 
 CHUNK = 1024 * 1024
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -76,7 +80,16 @@ def ensure_model(spec: ModelSpec = DEFAULT_MODEL, progress: Callable[[int, int],
         raise DownloadError("Downloaded model is corrupted (checksum mismatch). Run again to retry.")
 
     os.replace(partial, path)  # only a complete, checked file gets the real name
+    remove_old_models()
     return path
+
+
+def remove_old_models() -> None:
+    for name in OLD_MODEL_FILES:
+        try:
+            (MODELS_DIR / name).unlink(missing_ok=True)
+        except OSError:
+            pass  # in use or locked: try again next time
 
 
 class Engine:

@@ -112,7 +112,7 @@ class LocalModel(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     worker = models.ForeignKey(Worker, on_delete=models.CASCADE, related_name="local_models")
-    name = models.CharField(max_length=200)  # for example "qwen2.5-1.5b-instruct (Q4_K_M)"
+    name = models.CharField(max_length=200)  # for example "qwen2.5-3b-instruct (Q4_K_M)"
     runtime = models.CharField(max_length=50)  # "llama.cpp" in v1; Ollama after v1
     is_available = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
