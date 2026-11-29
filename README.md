@@ -15,6 +15,20 @@ Telegram, the dashboard or a webhook.
 | `worker/` | Python CLI that runs jobs on your PC with a built-in local model |
 | `examples/` | Sample quiz script (`run(text, llm)`) and sample questions to try a quiz job |
 
+## Run it on Windows with one click
+
+Needs Python 3.12, Node.js 20+ and Git. The database is the free Neon one.
+
+1. Double-click `start.bat`. It gets the latest code, installs what is
+   missing (first run only), updates the database and the demo account,
+   then opens the server, the website and the PC worker in their own
+   windows, and the website in your browser.
+2. First run only: paste your Neon connection string when asked (it is
+   saved in `backend/.env`, which is never committed). In the worker
+   window, pair it once: on the website open Dashboard > Add a worker and
+   paste the code.
+3. Double-click `stop.bat` to close everything.
+
 ## Run it locally
 
 You need Python 3.12+, Node 20+ and Docker (for PostgreSQL).
