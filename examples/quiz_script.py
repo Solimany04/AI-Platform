@@ -19,7 +19,8 @@ quiz bot: the model only reformats questions you wrote; it does not
 invent them.
 
 How the model is kept on track:
-- A detailed system prompt plus two worked examples (English and Arabic).
+- A detailed system prompt plus three worked examples (English, Arabic,
+  and a * mark on the correct choice).
 - Strict JSON: the reply is forced to match POLL_SCHEMA, with no extra
   fields. The model writes the correct option's text before its number,
   which helps small models pick the right number.
@@ -49,7 +50,7 @@ Rules:
 - Copy text exactly. Do not translate, correct, shorten or reword anything.
 - Never add a question, choice or explanation that is not in the input.
 - Remove numbering and labels: "1.", "Q3:", "A)", "b.", "(c)", "2-", "أ)", "ب-".
-- The correct answer may be given as a label ("Answer: B" means the second choice), as text ("Answer: Cairo"), or as a mark such as * after a choice.
+- The correct answer may be given as a label ("Answer: B" means the second choice), as text ("Answer: Cairo"), or as a mark such as * or (correct) after a choice. Remove that mark from the choice text.
 - Remove the answer line and the "Explanation:" label from the other fields.
 - Return only the JSON object."""
 
@@ -79,7 +80,20 @@ EXAMPLES = [
             "explanation": "يبلغ طول نهر النيل حوالي 6650 كيلومترا.",
         },
     ),
+    (
+        "Which gas do plants take in?\nOxygen\nCarbon dioxide *\nNitrogen",
+        {
+            "question": "Which gas do plants take in?",
+            "options": ["Oxygen", "Carbon dioxide", "Nitrogen"],
+            "correct_answer": "Carbon dioxide",
+            "correct_option_id": 1,
+            "explanation": "",
+        },
+    ),
 ]
+
+# Marks that show the correct choice in the input; they must not stay in the poll.
+MARK_RE = re.compile(r"\s*(\*+|\(correct\)|✓|✔)\s*$", re.IGNORECASE)
 
 NON_EMPTY = {"type": "string", "minLength": 1}
 POLL_SCHEMA = {
@@ -121,13 +135,20 @@ def problems_in(reply):
     problems = []
     options = poll.get("options") or []
     idx = poll.get("correct_option_id")
+    answer = str(poll.get("correct_answer", "")).strip()
+    marked = [option for option in options if MARK_RE.search(option)]
+    for option in marked:
+        problems.append(f"The option \"{option}\" still has the mark that shows the correct answer. Remove the mark.")
+    if MARK_RE.search(answer):
+        problems.append(f"correct_answer \"{answer}\" still has the mark. Remove it.")
     if not isinstance(idx, int) or not 0 <= idx < len(options):
         problems.append(f"correct_option_id is {idx}, but there are only {len(options)} options (0 to {len(options) - 1}).")
-    elif options[idx].strip() != str(poll.get("correct_answer", "")).strip():
-        problems.append(
-            f"correct_answer is \"{poll.get('correct_answer')}\", but options[{idx}] is \"{options[idx]}\". "
-            "Make correct_option_id point to the correct choice."
+    elif not marked and options[idx].strip() != answer:
+        same = [i for i, option in enumerate(options) if option.strip() == answer]
+        hint = f"correct_answer matches options[{same[0]}], so correct_option_id should be {same[0]}." if same else (
+            "correct_answer must be copied exactly from one of the options."
         )
+        problems.append(f"correct_answer is \"{answer}\", but options[{idx}] is \"{options[idx]}\". {hint}")
     if len(set(options)) != len(options):
         problems.append("Two options have the same text.")
     if len(poll.get("question", "")) > QUESTION_MAX:

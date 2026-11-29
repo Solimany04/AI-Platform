@@ -132,3 +132,20 @@ def test_session_runs_a_job_end_to_end():
     assert kinds == ["job_progress"] * 3 + ["job_result", "job_request"]
     assert received[1]["message"] == "Question 1 of 2"
     assert len(received[3]["output"]) == 2 and received[3]["job_id"] == "j1"
+
+
+def test_sample_script_asks_the_model_to_remove_the_answer_mark():
+    # Seen on the owner's PC: the model kept the * that marked the correct choice.
+    marked = {
+        "question": "Water boils at?",
+        "options": ["50 C", "100 C *"],
+        "correct_answer": "100 C",
+        "correct_option_id": 1,
+        "explanation": "",
+    }
+    fixed = dict(marked, options=["50 C", "100 C"])
+    engine = FakeEngine([marked, fixed])
+    polls, _ = run(SAMPLE.read_text(), text="Water boils at?\n50 C\n100 C *", engine=engine)
+    assert polls == [{"question": "Water boils at?", "options": ["50 C", "100 C"], "correct_option_id": 1}]
+    feedback = engine.calls[1][0][-1]["content"]
+    assert '"100 C *" still has the mark' in feedback and "options[" not in feedback
