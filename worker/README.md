@@ -26,8 +26,8 @@ Cancel on the website stops the script at its next model call. If the PC
 disconnects mid-job, the job fails and you can submit it again. See
 `examples/quiz_script.py` for a script.
 
-Built-in model (D-13): the first `run` or `ask` downloads Qwen2.5 1.5B
-Instruct (Q4_K_M GGUF, about 1 GB) to `~/.aiplatform/models/`, checks its
+Built-in model (D-13): the first `run` or `ask` downloads Qwen2.5 3B
+Instruct (Q4_K_M GGUF, about 2 GB) to `~/.aiplatform/models/`, checks its
 SHA-256, and runs it with llama.cpp. `run` reports the model to the
 website. Installing the worker compiles llama.cpp, which takes a few
 minutes the first time.

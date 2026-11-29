@@ -70,3 +70,13 @@ def test_describe_reports_availability(models_dir):
     assert model.describe(spec) == {"name": "test", "runtime": "llama.cpp", "is_available": False}
     (models_dir / "test.gguf").write_bytes(b"x")
     assert model.describe(spec)["is_available"] is True
+
+
+def test_new_model_download_removes_the_old_one(models_dir):
+    old = models_dir / model.OLD_MODEL_FILES[0]
+    old.write_bytes(b"old model")
+    server, url = serve(hashlib.sha256(CONTENT).hexdigest())
+    with server:
+        model.ensure_model(spec_for(url))
+    assert not old.exists()
+    assert (models_dir / "test.gguf").exists()

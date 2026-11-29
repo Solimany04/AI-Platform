@@ -6,7 +6,7 @@ Command-line entry point for the PC worker.
   aiplatform-worker run                stay connected and wait for jobs
   aiplatform-worker ask "Hello"        try the built-in model on this PC
 
-The first `run` or `ask` downloads the built-in model (about 1 GB).
+The first `run` or `ask` downloads the built-in model (about 2 GB).
 """
 
 import argparse

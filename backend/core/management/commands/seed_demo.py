@@ -71,7 +71,7 @@ POLLS = [
      "correct_option_id": 2, "explanation": "4xx codes are client errors; 404 means the page does not exist."},
 ]
 
-MODEL_NAME = "qwen2.5-1.5b-instruct (Q4_K_M)"
+MODEL_NAME = "qwen2.5-3b-instruct (Q4_K_M)"
 
 
 class Command(BaseCommand):
