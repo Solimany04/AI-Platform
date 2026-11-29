@@ -24,17 +24,14 @@ How the model is kept on track:
 - Strict JSON: the reply is forced to match POLL_SCHEMA, with no extra
   fields. The model writes the correct option's text before its number,
   which helps small models pick the right number.
-- The reply is checked (number in range, matches the text, Telegram's
-  length limits). If something is wrong, the model is told what and asked
-  to fix it, up to MAX_ATTEMPTS times in total.
-- A question that still fails is skipped (the job page says which and
-  why); the job fails only if every question does.
+- If the reply can't be sent to Telegram (the number is past the last
+  option, or text is over Telegram's limits), that question is skipped and
+  the job page says why. The job fails only if every question does.
 """
 
 import json
 import re
 
-MAX_ATTEMPTS = 2  # each attempt is one model call; CPU models are slow
 QUESTION_MAX, OPTION_MAX, EXPLANATION_MAX = 300, 100, 200  # Telegram's limits
 
 SYSTEM_PROMPT = """You convert one multiple-choice quiz question into a JSON object for a Telegram quiz poll.
@@ -94,8 +91,6 @@ EXAMPLES = [
     ),
 ]
 
-# Marks that show the correct choice in the input; they must not stay in the poll.
-MARK_RE = re.compile(r"\s*(\*+|\(correct\)|✓|✔)\s*$", re.IGNORECASE)
 
 NON_EMPTY = {"type": "string", "minLength": 1}
 POLL_SCHEMA = {
@@ -128,63 +123,21 @@ def base_messages(block):
     return messages
 
 
-def problems_in(reply):
-    """What is wrong with the model's reply, as sentences the model can act on."""
-    try:
-        poll = json.loads(reply)
-    except ValueError:
-        return ["The reply is not valid JSON."]
-    problems = []
-    options = poll.get("options") or []
-    idx = poll.get("correct_option_id")
-    answer = str(poll.get("correct_answer", "")).strip()
-    marked = [option for option in options if MARK_RE.search(option)]
-    for option in marked:
-        problems.append(f"The option \"{option}\" still has the mark that shows the correct answer. Remove the mark.")
-    if MARK_RE.search(answer):
-        problems.append(f"correct_answer \"{answer}\" still has the mark. Remove it.")
-    if not isinstance(idx, int) or not 0 <= idx < len(options):
-        problems.append(f"correct_option_id is {idx}, but there are only {len(options)} options (0 to {len(options) - 1}).")
-    elif not marked and options[idx].strip() != answer:
-        same = [i for i, option in enumerate(options) if option.strip() == answer]
-        hint = f"correct_answer matches options[{same[0]}], so correct_option_id should be {same[0]}." if same else (
-            "correct_answer must be copied exactly from one of the options."
-        )
-        problems.append(f"correct_answer is \"{answer}\", but options[{idx}] is \"{options[idx]}\". {hint}")
-    if len(set(options)) != len(options):
-        problems.append("Two options have the same text.")
-    if len(poll.get("question", "")) > QUESTION_MAX:
-        problems.append(f"The question is longer than Telegram's {QUESTION_MAX} characters.")
-    if any(len(option) > OPTION_MAX for option in options):
-        problems.append(f"An option is longer than Telegram's {OPTION_MAX} characters.")
-    if len(poll.get("explanation", "")) > EXPLANATION_MAX:
-        problems.append(f"The explanation is longer than Telegram's {EXPLANATION_MAX} characters.")
-    return problems
-
-
 def to_poll(block, llm):
-    messages = base_messages(block)
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        reply = llm.chat(messages, schema=POLL_SCHEMA)
-        problems = problems_in(reply)
-        if not problems:
-            break
-        if attempt == MAX_ATTEMPTS:
-            raise ValueError(" ".join(problems))
-        # Show the model its own reply and what to fix.
-        messages = messages + [
-            {"role": "assistant", "content": reply},
-            {"role": "user", "content": "Your JSON has a problem: " + " ".join(problems) + " Return the corrected JSON."},
-        ]
-
-    data = json.loads(reply)
-    poll = {
-        "question": data["question"].strip(),
-        "options": [option.strip() for option in data["options"]],
-        "correct_option_id": data["correct_option_id"],
-    }
+    data = json.loads(llm.chat(base_messages(block), schema=POLL_SCHEMA))
+    options = [option.strip() for option in data["options"]]
+    if data["correct_option_id"] >= len(options):
+        raise ValueError(f"correct_option_id is {data['correct_option_id']}, but there are only {len(options)} options.")
+    poll = {"question": data["question"].strip(), "options": options, "correct_option_id": data["correct_option_id"]}
     if data["explanation"].strip():
         poll["explanation"] = data["explanation"].strip()
+
+    if len(poll["question"]) > QUESTION_MAX:
+        raise ValueError(f"the question is longer than Telegram's {QUESTION_MAX} characters.")
+    if any(len(option) > OPTION_MAX for option in options):
+        raise ValueError(f"an option is longer than Telegram's {OPTION_MAX} characters.")
+    if len(poll.get("explanation", "")) > EXPLANATION_MAX:
+        raise ValueError(f"the explanation is longer than Telegram's {EXPLANATION_MAX} characters.")
     return poll
 
 

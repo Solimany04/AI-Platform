@@ -68,19 +68,9 @@ def test_sample_script_keeps_the_explanation():
     assert polls == [{"question": "Q", "options": ["a", "b"], "correct_option_id": 0, "explanation": "Why."}]
 
 
-def test_sample_script_asks_the_model_to_fix_a_wrong_number():
-    wrong = {"question": "Q", "options": ["a", "b"], "correct_answer": "b", "correct_option_id": 0, "explanation": ""}
-    fixed = dict(wrong, correct_option_id=1)
-    engine = FakeEngine([wrong, fixed])
-    polls, _ = run(SAMPLE.read_text(), text="Q\nA) a\nB) b\nAnswer: B", engine=engine)
-    assert polls[0]["correct_option_id"] == 1
-    feedback = engine.calls[1][0][-1]["content"]
-    assert feedback.startswith("Your JSON has a problem") and "options[0]" in feedback
-
-
-def test_sample_script_skips_a_question_after_two_bad_replies():
+def test_sample_script_skips_a_question_that_cannot_be_sent():
     bad = {"question": "Q", "options": ["a", "b"], "correct_answer": "a", "correct_option_id": 5, "explanation": ""}
-    polls, reports = run(SAMPLE.read_text(), engine=FakeEngine([bad, bad]))
+    polls, reports = run(SAMPLE.read_text(), engine=FakeEngine([bad]))
     assert polls == [{"question": "Capital of Egypt?", "options": ["first", "second"], "correct_option_id": 1}]
     assert any(m.startswith("Skipped question 1: correct_option_id is 5") for m, _ in reports)
     assert reports[-1][0] == "Done with 1 of 2 questions. Skipped: 1."
@@ -89,7 +79,7 @@ def test_sample_script_skips_a_question_after_two_bad_replies():
 def test_sample_script_fails_when_every_question_fails():
     bad = {"question": "Q", "options": ["a", "b"], "correct_answer": "a", "correct_option_id": 5, "explanation": ""}
     with pytest.raises(ScriptError, match="Every question failed"):
-        run(SAMPLE.read_text(), text="Q\nA) a\nB) b", engine=FakeEngine([bad, bad]))
+        run(SAMPLE.read_text(), text="Q\nA) a\nB) b", engine=FakeEngine([bad]))
 
 
 def test_script_error_shows_the_script_line():
@@ -141,19 +131,3 @@ def test_session_runs_a_job_end_to_end():
     assert received[1]["message"] == "Question 1 of 2"
     assert len(received[3]["output"]) == 2 and received[3]["job_id"] == "j1"
 
-
-def test_sample_script_asks_the_model_to_remove_the_answer_mark():
-    # Seen on the owner's PC: the model kept the * that marked the correct choice.
-    marked = {
-        "question": "Water boils at?",
-        "options": ["50 C", "100 C *"],
-        "correct_answer": "100 C",
-        "correct_option_id": 1,
-        "explanation": "",
-    }
-    fixed = dict(marked, options=["50 C", "100 C"])
-    engine = FakeEngine([marked, fixed])
-    polls, _ = run(SAMPLE.read_text(), text="Water boils at?\n50 C\n100 C *", engine=engine)
-    assert polls == [{"question": "Water boils at?", "options": ["50 C", "100 C"], "correct_option_id": 1}]
-    feedback = engine.calls[1][0][-1]["content"]
-    assert '"100 C *" still has the mark' in feedback and "options[" not in feedback
