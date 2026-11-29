@@ -26,6 +26,11 @@ def detect_os() -> str:
     return {"Windows": "windows", "Darwin": "macos"}.get(platform.system(), "linux")
 
 
+# `run` exits with this when the PC must be paired (again), so scripts like
+# start.bat can tell it apart from other errors and pair automatically.
+EXIT_NEEDS_PAIRING = 3
+
+
 def cmd_pair(args) -> int:
     server = args.server.rstrip("/")
     try:
@@ -93,7 +98,7 @@ def cmd_run(args) -> int:
     data = config.load()
     if data is None:
         print("Not paired yet. Get a code on the website, then run: aiplatform-worker pair CODE")
-        return 1
+        return EXIT_NEEDS_PAIRING
     engine = load_engine()
     if engine is None:
         return 1
@@ -102,7 +107,7 @@ def cmd_run(args) -> int:
         asyncio.run(run_forever(data["server"], data["token"], models=[describe()], engine=engine))
     except Unauthorized:
         print("The server rejected this worker's token (revoked or unknown). Pair again with a new code.")
-        return 1
+        return EXIT_NEEDS_PAIRING
     except KeyboardInterrupt:
         print("Stopped.")
     return 0

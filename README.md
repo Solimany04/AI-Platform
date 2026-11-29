@@ -24,9 +24,10 @@ Needs Python 3.12, Node.js 20+ and Git. The database is the free Neon one.
    then opens the server, the website and the PC worker in their own
    windows, and the website in your browser.
 2. First run only: paste your Neon connection string when asked (it is
-   saved in `backend/.env`, which is never committed). In the worker
-   window, pair it once: on the website open Dashboard > Add a worker and
-   paste the code.
+   saved in `backend/.env`, which is never committed), and sign up on the
+   website. The worker window links this PC to your account by itself
+   (`python manage.py pairing_code`); with more than one account it asks
+   for your email.
 3. Double-click `stop.bat` to close everything.
 
 ## Run it locally
