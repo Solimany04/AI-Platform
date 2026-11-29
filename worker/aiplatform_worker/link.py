@@ -78,7 +78,12 @@ class JobRunner:
         def report(message, progress_pct=None):
             # Called from the job thread: hand the send to the event loop.
             message = {"type": "job_progress", "job_id": job_id, "message": message, "progress_pct": progress_pct}
-            asyncio.run_coroutine_threadsafe(self.send(message), loop)
+            sent = asyncio.run_coroutine_threadsafe(self.send(message), loop)
+            # Wait until it is out, so progress never arrives after the result.
+            try:
+                sent.result(timeout=10)
+            except Exception:  # noqa: BLE001 - a lost progress line must not fail the job
+                pass
 
         try:
             output = await asyncio.to_thread(run_job, job, self.engine, report, self.cancelled)
