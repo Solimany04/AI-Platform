@@ -96,6 +96,17 @@ def test_script_without_run():
         run("x = 1\n")
 
 
+def test_sample_script_sends_each_poll_when_ready():
+    sent = []
+    output = run_job(job(SAMPLE.read_text()), FakeEngine(), lambda m, p=None: None, threading.Event(), sent.append)
+    assert sent == output and len(sent) == 2
+
+
+def test_send_poll_without_a_link_is_harmless():
+    output, _ = run(SAMPLE.read_text())  # no send_poll given, e.g. an older worker setup
+    assert len(output) == 2
+
+
 def test_cancel_stops_at_the_next_model_call():
     cancelled = threading.Event()
     cancelled.set()
@@ -127,7 +138,9 @@ def test_session_runs_a_job_end_to_end():
 
     asyncio.run(asyncio.wait_for(main(), timeout=10))
     kinds = [m["type"] for m in received]
-    assert kinds == ["job_progress"] * 3 + ["job_result", "job_request"]
+    # Each poll goes out as soon as it is made, before the final result.
+    assert kinds == ["job_progress", "job_progress", "job_poll", "job_progress", "job_poll", "job_result", "job_request"]
     assert received[1]["message"] == "Question 1 of 2"
-    assert len(received[3]["output"]) == 2 and received[3]["job_id"] == "j1"
+    assert received[2]["poll"]["question"] == "What is 2 + 2?" and received[2]["job_id"] == "j1"
+    assert len(received[5]["output"]) == 2 and received[5]["job_id"] == "j1"
 

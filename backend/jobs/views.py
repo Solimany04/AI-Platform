@@ -94,4 +94,5 @@ class CancelJobView(APIView):
         job.save(update_fields=["status", "finished_at"])
         job.log("Cancelled by you.", level="warning")
         dispatch.notify_job_cancelled(job)  # stop the PC if it is running it
+        dispatch.send_ready_polls(job)  # polls sent early stay; the deliveries are marked stopped
         return Response(JobDetailSerializer(job).data)

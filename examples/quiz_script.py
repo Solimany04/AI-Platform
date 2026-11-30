@@ -7,7 +7,8 @@ Your PC worker calls run(text, llm):
 - llm:  the local model. llm.chat(messages, schema=None) returns the
         model's reply as a string. With a JSON schema, the reply is
         forced to match it. llm.report(message, progress_pct=None) shows
-        a progress line on the website.
+        a progress line on the website. llm.send_poll(poll) sends one
+        finished poll to Telegram right away, before the job ends.
 
 run returns a list of polls. Each poll is a dict:
     {"question": str, "options": [str, ...], "correct_option_id": int,
@@ -153,10 +154,14 @@ def run(text, llm):
     for number, block in enumerate(blocks, start=1):
         llm.report(f"Question {number} of {len(blocks)}", (number - 1) * 100 // len(blocks))
         try:
-            polls.append(to_poll(block, llm))
+            poll = to_poll(block, llm)
         except (ValueError, KeyError) as err:
             skipped.append(number)
             llm.report(f"Skipped question {number}: {err}")
+            continue
+        polls.append(poll)
+        # Off to Telegram now, instead of after the last question.
+        llm.send_poll(poll)
     if not polls:
         raise ValueError("Every question failed; see the skipped lines above.")
     if skipped:

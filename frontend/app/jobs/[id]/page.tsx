@@ -48,9 +48,12 @@ const DELIVERY_STYLE: Record<Delivery["status"], string> = {
 };
 
 function deliveryText(d: Delivery, job: JobDetail): string {
-  const total = job.polls?.length ?? job.question_count ?? 0;
+  const running = job.status === "queued" || job.status === "running";
+  // While the PC works, polls go out one by one as each is ready.
+  const total = running ? (job.question_count ?? 0) : (job.polls?.length ?? 0);
   if (d.status === "pending") {
-    return job.status === "queued" || job.status === "running" ? "Waits for the job to finish." : "Not sent.";
+    if (!running) return "Not sent.";
+    return d.sent_count ? `Sent ${d.sent_count} of ${total} so far; the rest follow as your PC makes them.` : "Each poll goes out as soon as your PC makes it.";
   }
   if (d.status === "sending") return `Sending: ${d.sent_count} of ${total} polls.`;
   if (d.status === "sent") return `Sent ${d.sent_count} polls.`;
@@ -72,7 +75,7 @@ function JobView({ id }: { id: string }) {
   const open =
     job?.status === "queued" ||
     job?.status === "running" ||
-    (job?.status === "succeeded" && job.deliveries.some((d) => d.status === "pending" || d.status === "sending"));
+    (job?.deliveries.some((d) => d.status === "pending" || d.status === "sending") ?? false);
 
   // Refresh every 3 seconds while the job can still change.
   useEffect(() => {
