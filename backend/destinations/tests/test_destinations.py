@@ -199,3 +199,89 @@ class TestDelivery:
         job = self.run_job(web, user, [destination["id"]], [POLL])
         assert job["deliveries"][0]["status"] == "sent"
         assert 7 in waits
+
+
+@pytest.mark.django_db
+class TestPollsSentEarly:
+    """Polls the script sends with llm.send_poll() go out before the job ends."""
+
+    @pytest.fixture(autouse=True)
+    def _on_commit(self, django_capture_on_commit_callbacks):
+        self.capture = django_capture_on_commit_callbacks
+
+    @pytest.fixture
+    def running(self, web, user):
+        destination = add_bot(web)
+        Script.upload(user, TaskType.objects.get(slug="quiz"), "def run(text, llm):\n    return []\n")
+        job = web.post(
+            "/api/jobs/", {"task_type": "quiz", "text": "Q?\nA) a\nB) b", "destinations": [destination["id"]]},
+            format="multipart",
+        ).json()
+        worker = Worker.objects.create(user=user, name="pc", os="linux", app_version="0.1", token_hash=hash_token("t"))
+        dispatch.claim_next_job(worker)
+        return worker, job["id"]
+
+    def send(self, worker, job_id, poll):
+        with self.capture(execute=True):
+            assert dispatch.record_poll(worker, job_id, poll)
+
+    def finish(self, worker, job_id, output):
+        with self.capture(execute=True):
+            assert dispatch.record_result(worker, job_id, output)
+
+    def test_each_poll_goes_out_when_ready(self, web, fake, running):
+        worker, job_id = running
+        self.send(worker, job_id, POLL)
+        assert fake.sent_polls() == ["2 + 2?"]
+        job = web.get(f"/api/jobs/{job_id}/").json()
+        assert job["status"] == "running" and len(job["polls"]) == 1
+        assert job["deliveries"][0]["status"] == "pending" and job["deliveries"][0]["sent_count"] == 1
+
+        self.send(worker, job_id, {**POLL, "question": "B?"})
+        assert fake.sent_polls() == ["2 + 2?", "B?"]
+
+        self.finish(worker, job_id, [POLL, {**POLL, "question": "B?"}, {**POLL, "question": "C?"}])
+        job = web.get(f"/api/jobs/{job_id}/").json()
+        assert fake.sent_polls() == ["2 + 2?", "B?", "C?"]  # nothing twice
+        assert job["status"] == "succeeded" and len(job["polls"]) == 3
+        assert job["deliveries"][0]["status"] == "sent" and job["deliveries"][0]["sent_count"] == 3
+        assert job["deliveries"][0]["attempts"] == 1
+
+    def test_script_may_return_nothing_after_sending_all(self, web, fake, running):
+        worker, job_id = running
+        self.send(worker, job_id, POLL)
+        self.finish(worker, job_id, [])
+        job = web.get(f"/api/jobs/{job_id}/").json()
+        assert job["status"] == "succeeded" and len(job["polls"]) == 1
+        assert job["deliveries"][0]["status"] == "sent" and fake.sent_polls() == ["2 + 2?"]
+
+    def test_different_final_list_keeps_the_sent_polls(self, web, running):
+        worker, job_id = running
+        self.send(worker, job_id, POLL)
+        self.finish(worker, job_id, [{**POLL, "question": "Other?"}])
+        job = web.get(f"/api/jobs/{job_id}/").json()
+        assert [p["question"] for p in job["polls"]] == ["2 + 2?"]
+        assert any("kept the sent ones" in e["message"] for e in job["events"])
+
+    def test_bad_early_poll_is_skipped_with_a_warning(self, web, fake, running):
+        worker, job_id = running
+        self.send(worker, job_id, {**POLL, "options": ["only one"]})
+        job = web.get(f"/api/jobs/{job_id}/").json()
+        assert fake.sent_polls() == [] and job["status"] == "running"
+        assert any(e["level"] == "warning" and "Poll 1" in e["message"] for e in job["events"])
+
+    def test_job_failing_midway_keeps_sent_polls_and_stops_delivery(self, web, fake, running):
+        worker, job_id = running
+        self.send(worker, job_id, POLL)
+        with self.capture(execute=True):
+            dispatch.record_failure(worker, job_id, "Your script failed: boom")
+        delivery = web.get(f"/api/jobs/{job_id}/").json()["deliveries"][0]
+        assert delivery["status"] == "failed" and delivery["sent_count"] == 1
+        assert "failed after 1 poll went out" in delivery["last_error"]
+
+    def test_a_running_sender_is_not_started_twice(self, web, fake, running):
+        worker, job_id = running
+        delivery = Delivery.objects.get()
+        Delivery.objects.filter(pk=delivery.pk).update(status=Delivery.Status.SENDING)
+        self.send(worker, job_id, POLL)  # another thread "owns" it: this one must not send
+        assert fake.sent_polls() == []

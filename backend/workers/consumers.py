@@ -11,7 +11,7 @@ reach the open socket. Each worker also joins its user's group, so a
 new job can wake every PC of that user (jobs/dispatch.py).
 
 Job messages (M3b):
-  worker -> core: job_request, job_progress, job_result, job_failed
+  worker -> core: job_request, job_progress, job_poll, job_result, job_failed
   core -> worker: job, no_job, jobs_available, job_cancel
 """
 
@@ -66,7 +66,7 @@ class WorkerConsumer(AsyncJsonWebsocketConsumer):
         elif kind == "job_request":
             job = await database_sync_to_async(dispatch.claim_next_job)(self.worker)
             await self.send_json(job or {"type": "no_job"})
-        elif kind in ("job_progress", "job_result", "job_failed"):
+        elif kind in ("job_progress", "job_poll", "job_result", "job_failed"):
             await self.handle_job_update(kind, content)
 
     async def handle_job_update(self, kind, content):
@@ -75,6 +75,8 @@ class WorkerConsumer(AsyncJsonWebsocketConsumer):
             ok = await database_sync_to_async(dispatch.record_progress)(
                 self.worker, job_id, content.get("message", ""), content.get("progress_pct")
             )
+        elif kind == "job_poll":
+            ok = await database_sync_to_async(dispatch.record_poll)(self.worker, job_id, content.get("poll"))
         elif kind == "job_result":
             ok = await database_sync_to_async(dispatch.record_result)(self.worker, job_id, content.get("output"))
         else:

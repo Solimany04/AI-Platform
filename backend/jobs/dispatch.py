@@ -91,26 +91,60 @@ def record_progress(worker, job_id, message, progress_pct=None) -> bool:
     return True
 
 
+def record_poll(worker, job_id, poll) -> bool:
+    """
+    One poll the script sent early with llm.send_poll(). It is saved with
+    the job's result so far and goes to Telegram straight away.
+    """
+    job = running_job(worker, job_id)
+    if job is None:
+        return False
+    with transaction.atomic():
+        result, _ = Result.objects.select_for_update().get_or_create(job=job, defaults={"output": []})
+        number = len(result.output) + 1
+        try:
+            cleaned = clean_polls([poll])[0]
+        except InvalidOutput as err:
+            job.log(f"A poll was not sent: {str(err).replace('Poll 1', f'Poll {number}')}", level="warning")
+            return True
+        result.output = [*result.output, cleaned]
+        result.save(update_fields=["output"])
+        send_ready_polls(job)
+    return True
+
+
 def record_result(worker, job_id, output) -> bool:
     job = running_job(worker, job_id)
     if job is None:
         return False
+    sent_early = Result.objects.filter(job=job).values_list("output", flat=True).first() or []
+    if sent_early and output == []:
+        output = sent_early  # the script sent every poll early and returned nothing more
     try:
         polls = clean_polls(output)
     except InvalidOutput as err:
         _fail(job, f"The script's output was rejected. {err}")
         return True
+    if polls[: len(sent_early)] != sent_early:
+        # Polls already on Telegram can't be taken back, so they stay.
+        job.log("The script returned different polls from the ones it sent early; kept the sent ones.",
+                level="warning")
+        polls = sent_early
     with transaction.atomic():
-        Result.objects.create(job=job, output=polls)
+        Result.objects.update_or_create(job=job, defaults={"output": polls})
         job.status = Job.Status.SUCCEEDED
         job.finished_at = timezone.now()
         job.save(update_fields=["status", "finished_at"])
+        send_ready_polls(job)
     job.log(f"Done: {len(polls)} poll{'' if len(polls) == 1 else 's'} ready.", progress_pct=100)
+    return True
+
+
+def send_ready_polls(job):
     # Imported here: destinations depends on jobs, not the other way round.
     from destinations.sender import start_deliveries
 
     start_deliveries(job)
-    return True
 
 
 def record_failure(worker, job_id, error) -> bool:
@@ -134,3 +168,4 @@ def _fail(job, message: str):
     job.finished_at = timezone.now()
     job.save(update_fields=["status", "error_message", "finished_at"])
     job.log(message.strip().splitlines()[0][:500], level="error")
+    send_ready_polls(job)  # sends polls that were ready, then marks the deliveries stopped

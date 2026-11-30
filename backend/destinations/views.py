@@ -103,7 +103,8 @@ class RetryDeliveryView(APIView):
             return Response({"detail": "Only failed deliveries of finished jobs can be retried."},
                             status=status.HTTP_409_CONFLICT)
         delivery.status = Delivery.Status.PENDING
-        delivery.save(update_fields=["status"])
+        delivery.attempts += 1
+        delivery.save(update_fields=["status", "attempts"])
         run_in_background(delivery.id)
         delivery.refresh_from_db()
         return Response(DeliverySerializer(delivery).data)

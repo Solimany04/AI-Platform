@@ -16,6 +16,7 @@ import types
 from typing import Callable
 
 Report = Callable[[str, int | None], None]
+SendPoll = Callable[[dict], None]
 
 
 class Cancelled(Exception):
@@ -29,10 +30,11 @@ class ScriptError(Exception):
 class ScriptLLM:
     """The `llm` a script receives."""
 
-    def __init__(self, engine, report: Report, cancelled: threading.Event):
+    def __init__(self, engine, report: Report, cancelled: threading.Event, send_poll: SendPoll | None = None):
         self._engine = engine
         self._report = report
         self._cancelled = cancelled
+        self._send_poll = send_poll
 
     def chat(self, messages: list[dict], schema: dict | None = None, max_tokens: int = 1024) -> str:
         """Send chat messages; with a JSON schema the reply is forced to match it."""
@@ -45,6 +47,17 @@ class ScriptLLM:
         if self._cancelled.is_set():
             raise Cancelled()
         self._report(str(message), progress_pct)
+
+    def send_poll(self, poll: dict) -> None:
+        """
+        Send one finished poll now, so it reaches Telegram without waiting
+        for the whole job. Still return every poll from run(), in the same
+        order (or return [] if you sent them all this way).
+        """
+        if self._cancelled.is_set():
+            raise Cancelled()
+        if self._send_poll is not None:
+            self._send_poll(poll)
 
 
 def load_script(code: str, version: int):
@@ -62,7 +75,7 @@ def load_script(code: str, version: int):
 SCRIPT_FILE_PREFIX = "<your script"
 
 
-def run_job(job: dict, engine, report: Report, cancelled: threading.Event):
+def run_job(job: dict, engine, report: Report, cancelled: threading.Event, send_poll: SendPoll | None = None):
     """Run one job message from the core and return the script's output."""
     script = job.get("script")
     if not script:
@@ -70,7 +83,7 @@ def run_job(job: dict, engine, report: Report, cancelled: threading.Event):
     try:
         run = load_script(script["code"], script["version"])
         report(f"Running your script v{script['version']}.", 0)
-        return run(job["input"], ScriptLLM(engine, report, cancelled))
+        return run(job["input"], ScriptLLM(engine, report, cancelled, send_poll))
     except (Cancelled, ScriptError):
         raise
     except Exception as err:

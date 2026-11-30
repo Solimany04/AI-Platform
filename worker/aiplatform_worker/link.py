@@ -75,18 +75,23 @@ class JobRunner:
         job_id = job["job_id"]
         log.info("Job %s started.", job_id[:8])
 
-        def report(message, progress_pct=None):
-            # Called from the job thread: hand the send to the event loop.
-            message = {"type": "job_progress", "job_id": job_id, "message": message, "progress_pct": progress_pct}
+        def send_now(message):
+            # Called from the job thread: hand the send to the event loop and
+            # wait until it is out, so nothing arrives after the result.
             sent = asyncio.run_coroutine_threadsafe(self.send(message), loop)
-            # Wait until it is out, so progress never arrives after the result.
             try:
                 sent.result(timeout=10)
-            except Exception:  # noqa: BLE001 - a lost progress line must not fail the job
+            except Exception:  # noqa: BLE001 - a lost update must not fail the job
                 pass
 
+        def report(message, progress_pct=None):
+            send_now({"type": "job_progress", "job_id": job_id, "message": message, "progress_pct": progress_pct})
+
+        def send_poll(poll):
+            send_now({"type": "job_poll", "job_id": job_id, "poll": poll})
+
         try:
-            output = await asyncio.to_thread(run_job, job, self.engine, report, self.cancelled)
+            output = await asyncio.to_thread(run_job, job, self.engine, report, self.cancelled, send_poll)
         except Cancelled:
             log.info("Job %s cancelled.", job_id[:8])
         except ScriptError as err:
