@@ -17,7 +17,12 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         if settings.TELEGRAM_WEBHOOK_URL:
-            results = inbox.register_all_webhooks()
+            self.stdout.write(f"Pointing Telegram bots at {settings.TELEGRAM_WEBHOOK_URL} ...")
+            results = inbox.register_all_webhooks(
+                on_retry=lambda d, error: self.stdout.write(
+                    f"{d.label}: Telegram said \"{error}\". Trying again in {inbox.WEBHOOK_RETRY_SECONDS} s."
+                )
+            )
             for destination, error in results:
                 if error:
                     self.stderr.write(f"{destination.label}: could not set the webhook. {error}")

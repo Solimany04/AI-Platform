@@ -234,3 +234,14 @@ def test_the_tunnel_only_reaches_the_webhook(tg, settings):
     assert tunnel.get("/admin/").status_code == 404
     tg.client = tunnel
     assert tg.say("/help").status_code == 200
+
+
+@pytest.mark.django_db
+def test_a_new_tunnel_address_is_retried(bot, fake, monkeypatch):
+    unknown = telegram.TelegramError("Bad Request: bad webhook: Failed to resolve host", code=400)
+    fake.calls.clear()
+    fake.fail_on["setWebhook"] = unknown  # refused once, then fine
+    waits = []
+    results = inbox.register_all_webhooks(wait=waits.append)
+    assert results == [(bot, None)] and waits == [inbox.WEBHOOK_RETRY_SECONDS]
+    assert [m for m, p in fake.calls] == ["setWebhook", "setWebhook"]
