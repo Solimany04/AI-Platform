@@ -1,13 +1,11 @@
-import hashlib
-
-from django.db import transaction
 from rest_framework import serializers
 
-from .inputs import MAX_INPUT_BYTES, MAX_QUESTIONS, MAX_SCRIPT_BYTES, check_script, split_questions
-from destinations.models import Delivery, Destination
+from .inputs import MAX_INPUT_BYTES, MAX_SCRIPT_BYTES, InputError, check_script, count_questions
+from destinations.models import Destination
 from destinations.serializers import DeliverySerializer
 
 from .models import Attachment, Job, JobEvent, Script, TaskType
+from .submit import create_quiz_job
 
 
 class TaskTypeSerializer(serializers.ModelSerializer):
@@ -96,12 +94,14 @@ class JobSerializer(serializers.ModelSerializer):
     script_version = serializers.IntegerField(source="script.version", read_only=True, default=None)
     worker_name = serializers.CharField(source="worker.name", read_only=True, default=None)
     question_count = serializers.IntegerField(source="params.question_count", read_only=True, default=None)
+    # Telegram jobs: the chat that sent it (D-27).
+    reply_chat_title = serializers.CharField(source="params.reply_chat_title", read_only=True, default=None)
 
     class Meta:
         model = Job
         fields = [
-            "id", "task_type", "status", "source", "script_version", "worker_name", "question_count",
-            "error_message", "queued_at", "started_at", "finished_at",
+            "id", "task_type", "status", "source", "reply_chat_title", "script_version", "worker_name",
+            "question_count", "error_message", "queued_at", "started_at", "finished_at",
         ]
         read_only_fields = fields
 
@@ -149,15 +149,13 @@ class JobCreateSerializer(serializers.Serializer):
             text = read_text_file(upload, MAX_INPUT_BYTES, "The file")
             data["original_name"] = upload.name
         else:
-            if len(text.encode()) > MAX_INPUT_BYTES:
-                raise serializers.ValidationError({"text": ["The text is too long (limit 1000 KB)."]})
             data["original_name"] = "pasted.txt"
 
-        questions = split_questions(text)
-        if not questions:
-            raise serializers.ValidationError("No questions found. Leave a blank line between questions.")
-        if len(questions) > MAX_QUESTIONS:
-            raise serializers.ValidationError(f"Too many questions ({len(questions)}); the limit is {MAX_QUESTIONS}.")
+        try:
+            data["question_count"] = count_questions(text)
+        except InputError as err:
+            field = "text" if not upload and "too long" in str(err) else "non_field_errors"
+            raise serializers.ValidationError({field: [str(err)]})
 
         data["script"] = None
         if task_type.requires_script:
@@ -166,29 +164,15 @@ class JobCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError(f"Upload a {task_type.name} script first.")
 
         data["text"] = text
-        data["question_count"] = len(questions)
         return data
 
     def create(self, data):
-        content = data["text"].encode()
-        with transaction.atomic():
-            job = Job.objects.create(
-                user=self.context["request"].user,
-                task_type=data["task_type"],
-                script=data["script"],
-                source=Job.Source.WEB,
-                params={"question_count": data["question_count"]},
-            )
-            Attachment.objects.create(
-                job=job,
-                kind=Attachment.Kind.QUIZ_SOURCE,
-                content=content,
-                original_name=data["original_name"][:255],
-                size_bytes=len(content),
-                sha256=hashlib.sha256(content).hexdigest(),
-            )
-            count = data["question_count"]
-            for destination in data.get("destinations", []):
-                Delivery.objects.create(job=job, destination=destination)
-            job.log(f"Queued with {count} question{'' if count == 1 else 's'}. Waiting for your PC worker.")
-        return job
+        return create_quiz_job(
+            user=self.context["request"].user,
+            task_type=data["task_type"],
+            script=data["script"],
+            text=data["text"],
+            question_count=data["question_count"],
+            original_name=data["original_name"],
+            destinations=data.get("destinations", []),
+        )

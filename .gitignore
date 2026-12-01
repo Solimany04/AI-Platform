@@ -22,3 +22,6 @@ out/
 .idea/
 .DS_Store
 *.egg-info/
+
+# Downloaded by start.bat (cloudflared for the Telegram tunnel)
+tools/

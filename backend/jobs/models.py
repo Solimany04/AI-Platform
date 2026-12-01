@@ -99,6 +99,7 @@ class Job(models.Model):
     class Source(models.TextChoices):
         WEB = "web"
         API = "api"  # developer API, M5
+        TELEGRAM = "telegram"  # sent to the user's bot with /quiz (D-27)
 
     # A job in one of these states is still waiting or working.
     OPEN_STATUSES = [Status.QUEUED, Status.RUNNING]
@@ -116,6 +117,8 @@ class Job(models.Model):
     )
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED)
     source = models.CharField(max_length=10, choices=Source.choices, default=Source.WEB)
+    # Telegram jobs: the chat that sent it, where the polls go back (D-27).
+    reply_chat_id = models.BigIntegerField(null=True, blank=True)
     goal_text = models.TextField(blank=True)  # free-text goal, used by chat summaries (M4)
     params = models.JSONField(default=dict, blank=True)
     error_message = models.TextField(blank=True)

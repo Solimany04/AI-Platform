@@ -50,6 +50,10 @@ function ChooseChat({ destination, onDone }: { destination: Destination; onDone:
         </li>
         <li>Then look for the chat below and pick it. The bot sends a test message to that chat.</li>
       </ol>
+      <p className="text-neutral-600 dark:text-neutral-400">
+        Anyone can also send the bot <code>/quiz</code> with questions, or a .txt file. The quiz runs on your PC and
+        the polls go back to that chat.
+      </p>
       <button onClick={look} disabled={busy} className={buttonSecondary}>
         {busy && chats === null ? "Looking..." : "Find my chats"}
       </button>

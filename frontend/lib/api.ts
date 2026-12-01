@@ -130,7 +130,8 @@ export type Job = {
   id: string;
   task_type: string;
   status: JobStatus;
-  source: "web" | "api";
+  source: "web" | "api" | "telegram";
+  reply_chat_title: string | null;
   script_version: number | null;
   worker_name: string | null;
   question_count: number | null;

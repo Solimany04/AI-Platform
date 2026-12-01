@@ -35,6 +35,14 @@ if RENDER_EXTERNAL_HOSTNAME:
 # default (http://localhost:8000) is right.
 PUBLIC_API_URL = env("RENDER_EXTERNAL_URL", default="").rstrip("/")
 
+# Telegram input (D-27, D-28): the public https address that reaches this
+# server, so Telegram can post bot messages to it. start.bat opens a
+# Cloudflare quick tunnel and sets this; it changes on every start. Empty
+# means no Telegram input: bots only send polls.
+TELEGRAM_WEBHOOK_URL = env("TELEGRAM_WEBHOOK_URL", default="").rstrip("/")
+if TELEGRAM_WEBHOOK_URL:
+    ALLOWED_HOSTS.append(TELEGRAM_WEBHOOK_URL.split("://", 1)[-1].split("/", 1)[0])
+
 # Render ends HTTPS in front of Django and says so in this header. Without
 # it, Django would think every request is plain HTTP.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -65,6 +73,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # Through the Telegram tunnel, only the webhook answers (D-28).
+    "destinations.middleware.TunnelOnlyServesWebhooks",
     "django.middleware.security.SecurityMiddleware",
     # Serves the admin's CSS and JS from Django itself in production.
     "whitenoise.middleware.WhiteNoiseMiddleware",

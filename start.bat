@@ -1,15 +1,16 @@
 @echo off
-rem One click to run everything on this PC: server, website and worker.
+rem One click to run everything on this PC: server, website, worker and
+rem the tunnel that lets Telegram reach the server.
 rem Safe to run every time. The first run installs what is missing.
 setlocal
 title AI Platform - starting
 cd /d "%~dp0"
 
-echo [1/6] Getting the latest code...
+echo [1/7] Getting the latest code...
 git pull --ff-only
 if errorlevel 1 echo     Could not update. Starting the version you already have.
 
-echo [2/6] Checking Python 3.12 and Node.js...
+echo [2/7] Checking Python 3.12 and Node.js...
 py -3.12 --version >nul 2>&1
 if errorlevel 1 goto :no_python
 node -v >nul 2>&1
@@ -17,7 +18,7 @@ if errorlevel 1 goto :no_node
 for /f "tokens=1 delims=v." %%v in ('node -v') do set NODE_MAJOR=%%v
 if %NODE_MAJOR% LSS 20 goto :no_node
 
-echo [3/6] Preparing the server...
+echo [3/7] Preparing the server...
 if not exist backend\.venv\Scripts\python.exe py -3.12 -m venv backend\.venv
 backend\.venv\Scripts\python -m pip install -q --disable-pip-version-check -r backend\requirements.txt
 if errorlevel 1 goto :failed
@@ -30,13 +31,13 @@ if errorlevel 1 goto :failed_in_folder
 if errorlevel 1 goto :failed_in_folder
 popd
 
-echo [4/6] Preparing the website...
+echo [4/7] Preparing the website...
 pushd frontend
 call npm install --no-audit --no-fund --loglevel=error
 if errorlevel 1 goto :failed_in_folder
 popd
 
-echo [5/6] Preparing the worker...
+echo [5/7] Preparing the worker...
 if exist worker\.venv\Scripts\python.exe goto :worker_update
 py -3.12 -m venv worker\.venv
 rem The 0.3.2 CPU wheel is the one that runs on this PC (no compiler needed).
@@ -46,7 +47,35 @@ if errorlevel 1 goto :failed
 worker\.venv\Scripts\python -m pip install -q --disable-pip-version-check -e worker
 if errorlevel 1 goto :failed
 
-echo [6/6] Starting the server, website and worker...
+echo [6/7] Opening the Telegram tunnel...
+rem A Cloudflare quick tunnel gives the server a public https address, so
+rem Telegram can pass on /quiz messages (D-28). No account needed. The
+rem address is new on every start; the server tells Telegram each time.
+set TELEGRAM_WEBHOOK_URL=
+if exist tools\cloudflared.exe goto :tunnel_start
+if not exist tools mkdir tools
+echo     Downloading cloudflared (first run only, about 60 MB)...
+curl -sSfL -o tools\cloudflared.part https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe
+if errorlevel 1 goto :tunnel_failed
+move /y tools\cloudflared.part tools\cloudflared.exe >nul
+:tunnel_start
+if exist tools\tunnel.log del tools\tunnel.log
+start "AI Platform - tunnel" /min cmd /c tools\cloudflared.exe tunnel --no-autoupdate --url http://localhost:8000 --logfile tools\tunnel.log
+set TRIES=0
+:wait_tunnel
+timeout /t 2 /nobreak >nul
+for /f "usebackq delims=" %%u in (`powershell -NoProfile -Command "$m = Select-String -Path 'tools\tunnel.log' -Pattern 'https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($m) { $m.Matches[0].Value }"`) do set TELEGRAM_WEBHOOK_URL=%%u
+if defined TELEGRAM_WEBHOOK_URL goto :tunnel_up
+set /a TRIES+=1
+if %TRIES% LSS 15 goto :wait_tunnel
+:tunnel_failed
+echo     No tunnel this time, so bots only send polls (no /quiz messages).
+goto :start_apps
+:tunnel_up
+echo     Telegram can reach this PC at %TELEGRAM_WEBHOOK_URL%
+
+:start_apps
+echo [7/7] Starting the server, website and worker...
 start "AI Platform - server" /D backend cmd /k .venv\Scripts\python manage.py runserver 8000
 start "AI Platform - website" /D frontend cmd /k npm run dev
 
@@ -61,6 +90,10 @@ echo     The server did not start. Check the "AI Platform - server" window.
 goto :done
 :server_up
 start "AI Platform - worker" /D worker cmd /k call ..\scripts\worker.cmd
+rem Point every Telegram bot at this start's tunnel address (or switch it off).
+pushd backend
+.venv\Scripts\python manage.py telegram_webhooks
+popd
 
 set TRIES=0
 :wait_website

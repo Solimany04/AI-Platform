@@ -1,6 +1,7 @@
 """
 Sends a job's polls to its Telegram destinations, each one as soon as the
-PC has made it (D-22, amended 2026-11-30).
+PC has made it (D-22, amended 2026-11-30). A job sent to a bot with /quiz
+goes back to the chat that sent it, with a short note if it fails (D-27).
 
 v1 has no task queue (D-15), so each delivery runs in a background thread
 of the server process. Telegram limits how fast a bot may post (about one
@@ -78,8 +79,9 @@ def deliver(delivery_id):
     destination, job = delivery.destination, delivery.job
     if delivery.attempts == 0:  # the first run; a retry counts itself
         Delivery.objects.filter(pk=delivery_id).update(attempts=F("attempts") + 1)
-    chat_id = destination.config.get("chat_id")
-    delay = PRIVATE_DELAY if destination.config.get("chat_type") == "private" else GROUP_DELAY
+    # A Telegram job goes back to the chat that sent it (D-27).
+    chat_id = job.reply_chat_id or destination.config.get("chat_id")
+    delay = PRIVATE_DELAY if is_private(chat_id) else GROUP_DELAY
 
     try:
         token = destination.get_secret()
@@ -91,31 +93,58 @@ def deliver(delivery_id):
                 _last_sent[delivery_id] = time.monotonic()
                 delivery.sent_count = index + 1
                 delivery.save(update_fields=["sent_count"])
-            if _finish_or_wait(delivery_id, job, destination.label):
-                return
+            outcome = _finish_or_wait(delivery_id, job, destination.label)
+            if outcome:
+                break
     except (telegram.TelegramError, ValueError) as err:
         delivery.status = Delivery.Status.FAILED
         delivery.response_code = getattr(err, "code", None)
         delivery.last_error = str(err)[:1000]
         delivery.save(update_fields=["status", "response_code", "last_error"])
         job.log(f"Telegram ({destination.label}): stopped after {delivery.sent_count} polls. {err}", level="error")
+        return
+    if outcome == Delivery.Status.FAILED and job.reply_chat_id:
+        _tell_sender_job_stopped(token, chat_id, job.id, delay)
 
 
-def _finish_or_wait(delivery_id, job, label) -> bool:
+def is_private(chat_id) -> bool:
+    # Telegram gives people positive ids, groups and channels negative ones.
+    return int(chat_id or 0) > 0
+
+
+def _tell_sender_job_stopped(token, chat_id, job_id, delay):
+    """Whoever sent a Telegram job hears why the polls stopped."""
+    job = Job.objects.get(pk=job_id)
+    if job.status == Job.Status.FAILED:
+        reason = (job.error_message.strip().splitlines() or ["unknown error"])[0][:300]
+        text = f"Sorry, this quiz failed: {reason}"
+    elif job.status == Job.Status.CANCELLED:
+        text = "This quiz was cancelled by the bot's owner."
+    else:
+        return
+    try:
+        time.sleep(delay)  # a poll may have just gone out
+        telegram.send_message(token, chat_id, text)
+    except telegram.TelegramError as err:
+        job.log(f"Could not tell the Telegram chat the job stopped. {err}", level="warning")
+
+
+def _finish_or_wait(delivery_id, job, label) -> str | None:
     """
     All ready polls are out. Under a lock, decide: more arrived (keep going,
-    returns False), the job is done (sent), or it still runs (wait).
+    returns None), the job still runs (wait: "pending"), or it ended
+    ("sent" or "failed").
     """
     with transaction.atomic():
         delivery = Delivery.objects.select_for_update().get(pk=delivery_id)
         status = Job.objects.values_list("status", flat=True).get(pk=job.id)
         sent = delivery.sent_count
         if len(_ready_polls(job.id)) > sent:
-            return False
+            return None
         if status in Job.OPEN_STATUSES:
             delivery.status = Delivery.Status.PENDING  # the next poll starts us again
             delivery.save(update_fields=["status"])
-            return True
+            return delivery.status
         if status == Job.Status.SUCCEEDED:
             delivery.status = Delivery.Status.SENT
             delivery.sent_at = timezone.now()
@@ -129,7 +158,7 @@ def _finish_or_wait(delivery_id, job, label) -> bool:
     _last_sent.pop(delivery_id, None)
     if status == Job.Status.SUCCEEDED:
         job.log(f"Sent {sent} poll{'' if sent == 1 else 's'} to {label} on Telegram.")
-    return True
+    return delivery.status
 
 
 def _keep_pace(delivery_id, delay):

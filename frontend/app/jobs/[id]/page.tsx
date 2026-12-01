@@ -124,6 +124,12 @@ function JobView({ id }: { id: string }) {
           )}
         </div>
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+          {job.source === "telegram" && (
+            <>
+              <dt className="text-neutral-500">From</dt>
+              <dd>Telegram{job.reply_chat_title ? ` (${job.reply_chat_title})` : ""}</dd>
+            </>
+          )}
           <dt className="text-neutral-500">Questions</dt>
           <dd>{job.question_count ?? "-"}</dd>
           <dt className="text-neutral-500">Input</dt>
