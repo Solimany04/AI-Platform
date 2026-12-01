@@ -37,3 +37,19 @@ def split_questions(text: str) -> list[str]:
     """Questions are separated by one or more blank lines."""
     blocks = re.split(r"\n\s*\n", text.replace("\r\n", "\n"))
     return [block.strip() for block in blocks if block.strip()]
+
+
+class InputError(ValueError):
+    """The questions can't make a job; the message says why, for the user."""
+
+
+def count_questions(text: str) -> int:
+    """Check quiz input from the website or Telegram; return how many questions."""
+    if len(text.encode()) > MAX_INPUT_BYTES:
+        raise InputError(f"The text is too long (limit {MAX_INPUT_BYTES // 1000} KB).")
+    questions = split_questions(text)
+    if not questions:
+        raise InputError("No questions found. Leave a blank line between questions.")
+    if len(questions) > MAX_QUESTIONS:
+        raise InputError(f"Too many questions ({len(questions)}); the limit is {MAX_QUESTIONS}.")
+    return len(questions)

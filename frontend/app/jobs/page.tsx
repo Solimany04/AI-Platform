@@ -158,6 +158,9 @@ function JobList() {
                     {job.question_count !== null && (
                       <span className="font-normal text-neutral-500"> · {job.question_count} questions</span>
                     )}
+                    {job.source === "telegram" && (
+                      <span className="font-normal text-neutral-500"> · from Telegram</span>
+                    )}
                   </p>
                   <p className="text-sm text-neutral-500">{formatTime(job.queued_at)}</p>
                 </div>

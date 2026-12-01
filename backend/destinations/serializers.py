@@ -36,9 +36,14 @@ class ChooseChatSerializer(serializers.Serializer):
 
 class DeliverySerializer(serializers.ModelSerializer):
     label = serializers.CharField(source="destination.label", read_only=True)
-    chat_title = serializers.CharField(source="destination.config.chat_title", default="", read_only=True)
+    chat_title = serializers.SerializerMethodField()
 
     class Meta:
         model = Delivery
         fields = ["id", "label", "chat_title", "status", "attempts", "sent_count", "last_error", "sent_at"]
         read_only_fields = fields
+
+    def get_chat_title(self, delivery):
+        if delivery.job.reply_chat_id:  # a Telegram job answers the chat that sent it
+            return delivery.job.params.get("reply_chat_title", "")
+        return delivery.destination.config.get("chat_title", "")

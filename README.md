@@ -30,6 +30,20 @@ Needs Python 3.12, Node.js 20+ and Git. The database is the free Neon one.
    for your email.
 3. Double-click `stop.bat` to close everything.
 
+### Quizzes from Telegram
+
+`start.bat` also opens a free Cloudflare quick tunnel (no account; it
+downloads `cloudflared` into `tools/` on the first run) and points every
+bot on your Destinations page at it. Then anyone can message your bot:
+
+- `/quiz` followed by questions, or a `.txt` file: the quiz runs on your PC
+  with your active script, and the polls go back to that chat.
+- `/help`: how to use it.
+
+If your PC is off, Telegram keeps the messages for up to 24 hours. Only the
+webhook is reachable through the tunnel; the website stays on your PC.
+Without the tunnel (`TELEGRAM_WEBHOOK_URL` empty), bots only send polls.
+
 ## Run it locally
 
 You need Python 3.12+, Node 20+ and Docker (for PostgreSQL).

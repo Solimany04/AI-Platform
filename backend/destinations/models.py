@@ -21,7 +21,8 @@ class Destination(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="destinations")
     kind = models.CharField(max_length=10, choices=Kind.choices)
     label = models.CharField(max_length=100)
-    # Telegram: {"bot_username", "bot_name", "chat_id", "chat_type", "chat_title"}
+    # Telegram: {"bot_username", "bot_name", "chat_id", "chat_type", "chat_title",
+    # "webhook_secret", "last_update_id"}. The bot also takes quiz jobs (D-27).
     config = models.JSONField(default=dict, blank=True)
     secret_encrypted = models.TextField(blank=True)  # the bot token, encrypted
     is_active = models.BooleanField(default=False)  # true once a chat is chosen
@@ -38,6 +39,27 @@ class Destination(models.Model):
 
     def __str__(self):
         return f"{self.label} ({self.kind})"
+
+
+class TelegramChat(models.Model):
+    """
+    A chat the bot's webhook has seen (D-27). While a webhook is set,
+    Telegram refuses getUpdates, so the website picks a chat from this list.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    destination = models.ForeignKey(Destination, on_delete=models.CASCADE, related_name="chats")
+    chat_id = models.BigIntegerField()
+    title = models.CharField(max_length=255)
+    type = models.CharField(max_length=20)  # private, group, supergroup, channel
+    last_seen_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-last_seen_at"]
+        constraints = [models.UniqueConstraint(fields=["destination", "chat_id"], name="one_row_per_chat")]
+
+    def __str__(self):
+        return f"{self.title} ({self.chat_id})"
 
 
 class Delivery(models.Model):
