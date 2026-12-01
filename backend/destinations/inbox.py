@@ -16,6 +16,7 @@ worker with their active quiz script. A limit per chat is for after v1 (Q-06).
 import hmac
 import logging
 import secrets
+import time
 
 from django.conf import settings
 from django.db import transaction
@@ -71,15 +72,33 @@ def register_webhook(destination):
     telegram.set_webhook(destination.get_secret(), webhook_url(destination), secret)
 
 
-def register_all_webhooks() -> list[tuple[Destination, str | None]]:
+# A brand new tunnel address can take a little while to be known worldwide;
+# until then Telegram refuses it ("Failed to resolve host"). Try again.
+WEBHOOK_TRIES = 8
+WEBHOOK_RETRY_SECONDS = 10
+
+
+def register_all_webhooks(wait=time.sleep, on_retry=None) -> list[tuple[Destination, str | None]]:
     """Register every Telegram bot; return (destination, error or None) for each."""
     results = []
     for destination in Destination.objects.filter(kind=Destination.Kind.TELEGRAM):
-        try:
-            register_webhook(destination)
-            results.append((destination, None))
-        except (telegram.TelegramError, ValueError) as err:
-            results.append((destination, str(err)))
+        error = None
+        for attempt in range(1, WEBHOOK_TRIES + 1):
+            try:
+                register_webhook(destination)
+                error = None
+                break
+            except ValueError as err:  # the saved token can't be read
+                error = str(err)
+                break
+            except telegram.TelegramError as err:
+                error = str(err)
+                if err.code == 401 or attempt == WEBHOOK_TRIES:
+                    break  # a wrong token never gets better
+                if on_retry:
+                    on_retry(destination, error)
+                wait(WEBHOOK_RETRY_SECONDS)
+        results.append((destination, error))
     return results
 
 
