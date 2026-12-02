@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .inputs import MAX_INPUT_BYTES, MAX_SCRIPT_BYTES, InputError, check_script, count_questions
@@ -117,6 +118,8 @@ class JobDetailSerializer(JobSerializer):
         read_only_fields = fields
 
 
+    # Tells the API docs (/api/v1/docs/) the shape: a list of polls, or null.
+    @extend_schema_field(serializers.ListField(child=serializers.DictField(), allow_null=True))
     def get_polls(self, job):
         result = getattr(job, "result", None)  # one-to-one: missing until the job succeeds
         return result.output if result else None
@@ -133,8 +136,11 @@ class JobCreateSerializer(serializers.Serializer):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        user = self.context["request"].user
-        self.fields["destinations"].child_relation.queryset = Destination.objects.filter(user=user, is_active=True)
+        request = self.context.get("request")  # absent when the API docs read the fields
+        if request is not None:
+            self.fields["destinations"].child_relation.queryset = Destination.objects.filter(
+                user=request.user, is_active=True
+            )
 
     def validate(self, data):
         user = self.context["request"].user
@@ -175,4 +181,6 @@ class JobCreateSerializer(serializers.Serializer):
             question_count=data["question_count"],
             original_name=data["original_name"],
             destinations=data.get("destinations", []),
+            # The public API passes Job.Source.API in the context (D-29).
+            source=self.context.get("source", Job.Source.WEB),
         )

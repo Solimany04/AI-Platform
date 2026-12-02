@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     "jobs",
     "destinations",
     "api",
+    "drf_spectacular",
 ]
 
 MIDDLEWARE = [
@@ -137,9 +138,28 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
         "accounts.permissions.DemoIsReadOnly",
     ],
+    # OpenAPI docs for the public API at /api/v1/docs/ (api/schema.py).
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     # Limits for endpoints that take guesses, like pairing codes.
     "DEFAULT_THROTTLE_RATES": {
         "worker_pair": "10/min",
+    },
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "AI Platform API",
+    "DESCRIPTION": (
+        "Submit AI jobs that run on your own PC worker. "
+        "Authenticate with `Authorization: Bearer <API key>`; make a key on the website."
+    ),
+    "VERSION": "1.0.0",
+    "PREPROCESSING_HOOKS": ["api.schema.only_v1"],
+    "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,  # file uploads show as a file picker
+    # Job and Delivery both have a "status" field with different choices.
+    "ENUM_NAME_OVERRIDES": {
+        "JobStatusEnum": "jobs.models.Job.Status",
+        "DeliveryStatusEnum": "destinations.models.Delivery.Status",
     },
 }
 

@@ -82,3 +82,41 @@ class ApiKey(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.prefix}...)"
+
+
+# Idempotency ------------------------------------------------------------------
+
+IDEMPOTENCY_KEY_MAX_LENGTH = 255
+# How long a client may retry with the same Idempotency-Key. After this the
+# key is forgotten and may be used again (Stripe uses the same 24 hours).
+IDEMPOTENCY_KEY_LIFETIME = timedelta(hours=24)
+
+
+class IdempotencyKey(models.Model):
+    """
+    Remembers which job an Idempotency-Key header created (api.idempotency).
+
+    The unique constraint on (user, key) is what makes retries safe: two
+    requests with the same key cannot both insert a row, even at the same
+    moment. Keys belong to the user, not to one API key, so rotating API
+    keys mid-retry still finds the first job.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="idempotency_keys")
+    key = models.CharField(max_length=IDEMPOTENCY_KEY_MAX_LENGTH)
+    # A hash of the request body, to catch the same key reused for a
+    # different request, which is a client bug.
+    request_hash = models.CharField(max_length=64)
+    job = models.ForeignKey("jobs.Job", on_delete=models.CASCADE, related_name="idempotency_keys")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="unique_idempotency_key_per_user")]
+
+    @property
+    def is_expired(self) -> bool:
+        return timezone.now() - self.created_at > IDEMPOTENCY_KEY_LIFETIME
+
+    def __str__(self):
+        return f"{self.key} -> {self.job_id}"
