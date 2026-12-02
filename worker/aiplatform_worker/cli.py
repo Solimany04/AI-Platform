@@ -5,6 +5,7 @@ Command-line entry point for the PC worker.
   aiplatform-worker status             show which account this PC is linked to
   aiplatform-worker run                stay connected and wait for jobs
   aiplatform-worker ask "Hello"        try the built-in model on this PC
+  aiplatform-worker summarize          open the local chat summary page
 
 The first `run` or `ask` downloads the built-in model (about 2 GB).
 """
@@ -142,6 +143,37 @@ def cmd_check_search(args) -> int:
     return 0
 
 
+def cmd_summarize(args) -> int:
+    """Open the chat summary page; it runs only on this PC (D-34)."""
+    import webbrowser
+
+    from .local_page import SummaryRun, serve
+    from .model import ensure_model
+    from .search import EMBEDDING_MODEL, LlamaEmbedder
+
+    def load_models(report):
+        engine = load_engine()
+        if engine is None:
+            raise RuntimeError("the chat model did not load; see the console")
+        report("Getting the search model (only the first time).", None)
+        return engine, LlamaEmbedder(ensure_model(EMBEDDING_MODEL, progress=show_progress))
+
+    try:
+        server = serve(SummaryRun(load_models), args.port)
+    except OSError as err:
+        print(f"Could not open port {args.port} ({err}). Try --port with another number.", file=sys.stderr)
+        return 1
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"Chat summary page: {url}  (only this PC can open it; Ctrl+C to stop)")
+    if not args.no_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aiplatform-worker", description="Run your AI Platform jobs on this computer.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -165,6 +197,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     check = sub.add_parser("check-search", help="download the chat search model and check it works on this PC")
     check.set_defaults(func=cmd_check_search)
+
+    summ = sub.add_parser("summarize", help="open the chat summary page (runs only on this PC)")
+    summ.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (default 8765)")
+    summ.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    summ.set_defaults(func=cmd_summarize)
     return parser
 
 
