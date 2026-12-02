@@ -48,8 +48,8 @@ machine and data.
 
 Why this change: reading one job by its id took as long as reading a page
 of the list (p50 650 ms and 620 ms in scenario 2). A lookup by primary key
-is cheap for PostgreSQL, so most of the time is likely spent waiting for the one
-server process, not to the database. Both runs use uvicorn, so the only
+is cheap for PostgreSQL, so most of the time is likely spent waiting for
+the one server process, not in the database. Both runs use uvicorn, so the only
 difference is the number of processes.
 
 ## Found by the load test
