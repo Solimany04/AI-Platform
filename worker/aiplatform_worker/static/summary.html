@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat summary</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6b6b70; --bg: #fafaf9; --card: #fff; --line: #e3e3e0; --accent: #2f6f4f; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececec; --muted: #a0a0a5; --bg: #161617; --card: #202022; --line: #333336; --accent: #6fbf94; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .note { color: var(--muted); margin: 0 0 24px; }
+  form, .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  label:first-child { margin-top: 0; }
+  small { color: var(--muted); font-weight: 400; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 72px; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; margin-top: 16px; }
+  button.secondary { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  #progress { list-style: none; padding: 0; margin: 0; color: var(--muted); font-size: .9rem; }
+  #error { color: #c0392b; white-space: pre-wrap; }
+  #summary { white-space: pre-wrap; unicode-bidi: plaintext; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chat summary</h1>
+  <p class="note">Runs only on this computer. The chat and the summary are never sent to the website.</p>
+
+  <form id="form">
+    <label for="export">Chat export <small>WhatsApp .txt or Telegram result.json</small></label>
+    <input id="export" type="file" accept=".txt,.json" required>
+
+    <label for="goal">What do you want from this chat?</label>
+    <textarea id="goal" required placeholder="For example: When and where is the exam, and what do we need to bring?"></textarea>
+
+    <label for="script">Your summary script <small>optional; the example script is used if you leave this empty</small></label>
+    <input id="script" type="file" accept=".py">
+
+    <div>
+      <button id="start" type="submit">Summarize</button>
+      <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
+    </div>
+  </form>
+
+  <div class="card" id="status" hidden>
+    <ul id="progress"></ul>
+    <p id="error" hidden></p>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <div id="summary"></div>
+    <button id="save" type="button" class="secondary">Save as .md</button>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let timer = null;
+
+  function readFile(file, asText) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(asText ? reader.result : reader.result.split(",")[1]);
+      reader.onerror = () => reject(reader.error);
+      asText ? reader.readAsText(file) : reader.readAsDataURL(file);
+    });
+  }
+
+  async function post(path, body) {
+    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return [res.ok, await res.json()];
+  }
+
+  $("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const exportFile = $("export").files[0];
+    const scriptFile = $("script").files[0];
+    $("start").disabled = true;
+    $("result").hidden = true;
+    $("error").hidden = true;
+    $("progress").replaceChildren();
+    $("status").hidden = false;
+    const [ok, data] = await post("/summarize", {
+      export_name: exportFile.name,
+      export_data: await readFile(exportFile, false),
+      script: scriptFile ? await readFile(scriptFile, true) : null,
+      goal: $("goal").value,
+    });
+    if (!ok) { showError(data.error); return; }
+    $("cancel").hidden = false;
+    timer = setInterval(poll, 1000);
+  });
+
+  $("cancel").addEventListener("click", () => post("/cancel", {}));
+
+  async function poll() {
+    const state = await (await fetch("/status")).json();
+    $("progress").replaceChildren(...state.progress.map((p) => {
+      const li = document.createElement("li");
+      li.textContent = p.pct == null ? p.message : `${p.pct}%  ${p.message}`;
+      return li;
+    }));
+    if (state.status === "running") return;
+    clearInterval(timer);
+    $("cancel").hidden = true;
+    $("start").disabled = false;
+    if (state.status === "done") {
+      $("summary").textContent = state.summary;
+      $("result").hidden = false;
+    } else if (state.status === "failed") {
+      showError(state.error);
+    } else {
+      showError("Cancelled.");
+    }
+  }
+
+  function showError(message) {
+    $("error").textContent = message;
+    $("error").hidden = false;
+    $("start").disabled = false;
+  }
+
+  $("save").addEventListener("click", () => {
+    const blob = new Blob([$("summary").textContent], { type: "text/markdown" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "summary.md";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  });
+</script>
+</body>
+</html>

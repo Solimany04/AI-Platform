@@ -97,3 +97,30 @@ def test_cancel_stops_it():
     cancelled.set()
     with pytest.raises(Cancelled):
         run(cancelled=cancelled)
+
+
+class CutOffEngine(FakeEngine):
+    """The first part's notes run past max_tokens and come back cut off."""
+
+    def complete(self, messages, schema=None, max_tokens=1024):
+        if schema and not self.calls:
+            self.calls.append(messages)
+            return '{"notes": ["Exam moved to Sun'
+        return super().complete(messages, schema, max_tokens)
+
+
+def test_a_cut_off_part_is_skipped_not_fatal():
+    reports = []
+    chat = CHAT + "31/12/2023, 21:20 - Omar: football again\n" * 40 + "01/01/2024, 10:00 - Sara: exam needs a calculator\n"
+    result = summarize(
+        SAMPLE.read_text(encoding="utf-8"),
+        "chat.txt",
+        chat.encode(),
+        "When is the exam?",
+        CutOffEngine(),
+        FakeEmbedder(),
+        lambda message, pct=None: reports.append(message),
+        threading.Event(),
+    )
+    assert "Part 1 was skipped: the model's notes were cut off." in reports
+    assert result.startswith("## Summary")
