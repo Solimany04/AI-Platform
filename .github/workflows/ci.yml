@@ -59,7 +59,7 @@ jobs:
       - run: pytest
       # The same WebSocket tests again, with Redis as the channel layer the
       # way the PC runs them, instead of the in-memory one.
-      - run: pytest jobs/tests/test_job_socket.py workers/tests/test_link.py
+      - run: pytest jobs/tests/test_job_socket.py workers/tests/test_link.py workers/tests/test_redis_layer.py
         env:
           REDIS_URL: redis://localhost:6379/0
 
