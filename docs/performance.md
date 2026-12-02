@@ -42,15 +42,20 @@ still queued: 31.18 requests/s, p50 1300 ms, p95 1700 ms, p99 2500 ms,
 One change the numbers point to, measured before and after on the same
 machine and data.
 
-| Change | Scenario | p95 before | p95 after |
-| --- | --- | --- | --- |
-| Server in 4 processes instead of 1 (uvicorn, `WEB_CONCURRENCY`) | 2. List and detail reads | | |
+Scenario 2 (list and detail reads), 2026-12-02, same database for both
+runs (README step 6).
+
+| Server processes | Requests/s | p50 ms | p95 ms | p99 ms | Errors |
+| --- | --- | --- | --- | --- | --- |
+| 1 (before) | 52.94 | 610 | 770 | 1300 | 0 of 6325 |
+| 4 (after) | 120.00 | 75 | 240 | 340 | 0 of 14324 |
 
 Why this change: reading one job by its id took as long as reading a page
 of the list (p50 650 ms and 620 ms in scenario 2). A lookup by primary key
 is cheap for PostgreSQL, so most of the time is likely spent waiting for
 the one server process, not in the database. Both runs use uvicorn, so the only
-difference is the number of processes.
+difference is the number of processes. With 4, the same 50 users got 120.00
+requests/s through instead of 52.94, and p95 fell from 770 ms to 240 ms.
 
 ## Found by the load test
 
