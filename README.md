@@ -90,6 +90,12 @@ curl -X POST http://localhost:8000/api/v1/jobs/ \
 Send the same `Idempotency-Key` again on a retry and you get the first job
 back instead of a second one. Interactive docs: http://localhost:8000/api/v1/docs/
 
+## Load test
+
+`loadtest/` holds a Locust load test with simulated PC workers that runs
+against the full Docker stack. How to run it: `loadtest/README.md`.
+Measured results: `docs/performance.md`.
+
 ## Tests
 
 ```bash

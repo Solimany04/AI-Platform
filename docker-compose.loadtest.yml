@@ -1,0 +1,47 @@
+# The full stack in Docker, for the load test (loadtest/README.md). Use it
+# together with the main file, after stop.bat:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.loadtest.yml up -d --build --wait
+#
+# Everything uses the local "db" container, never Neon, so test data stays
+# off the real database. The API limits are raised, or the test would only
+# measure 429 answers.
+x-loadtest-env: &loadtest-env
+  DJANGO_SECRET_KEY: loadtest-only-not-secret
+  DJANGO_DEBUG: "False"
+  DATABASE_URL: postgres://aiplatform:aiplatform@db:5432/aiplatform
+  REDIS_URL: redis://redis:6379/0
+  API_RATE_LIMIT: 1000000/min
+  API_JOB_CREATE_RATE_LIMIT: 1000000/min
+
+services:
+  backend:
+    build: ./backend
+    command: sh -c "python manage.py migrate --noinput && daphne -b 0.0.0.0 -p 8000 config.asgi:application"
+    environment: *loadtest-env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  celery-worker:
+    env_file: !reset []
+    environment: *loadtest-env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery-beat:
+    env_file: !reset []
+    environment: *loadtest-env
