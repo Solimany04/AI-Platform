@@ -25,3 +25,7 @@ out/
 
 # Downloaded by start.bat (cloudflared for the Telegram tunnel)
 tools/
+
+# Load test: seeded API keys and worker tokens, and raw results
+loadtest/accounts.json
+loadtest/results/
