@@ -6,11 +6,11 @@ setlocal
 title AI Platform - starting
 cd /d "%~dp0"
 
-echo [1/7] Getting the latest code...
+echo [1/8] Getting the latest code...
 git pull --ff-only
 if errorlevel 1 echo     Could not update. Starting the version you already have.
 
-echo [2/7] Checking Python 3.12 and Node.js...
+echo [2/8] Checking Python 3.12 and Node.js...
 py -3.12 --version >nul 2>&1
 if errorlevel 1 goto :no_python
 node -v >nul 2>&1
@@ -18,7 +18,7 @@ if errorlevel 1 goto :no_node
 for /f "tokens=1 delims=v." %%v in ('node -v') do set NODE_MAJOR=%%v
 if %NODE_MAJOR% LSS 20 goto :no_node
 
-echo [3/7] Preparing the server...
+echo [3/8] Preparing the server...
 if not exist backend\.venv\Scripts\python.exe py -3.12 -m venv backend\.venv
 backend\.venv\Scripts\python -m pip install -q --disable-pip-version-check -r backend\requirements.txt
 if errorlevel 1 goto :failed
@@ -31,13 +31,22 @@ if errorlevel 1 goto :failed_in_folder
 if errorlevel 1 goto :failed_in_folder
 popd
 
-echo [4/7] Preparing the website...
+echo [4/8] Starting Redis and the Celery worker in Docker...
+rem Redis is the task queue, cache and WebSocket layer; the Celery worker
+rem sends polls to Telegram in the background (D-31). Both run in Docker
+rem Desktop, because Celery does not support Windows.
+docker info >nul 2>&1
+if errorlevel 1 goto :no_docker
+docker compose up -d --build --wait redis celery-worker
+if errorlevel 1 goto :failed
+
+echo [5/8] Preparing the website...
 pushd frontend
 call npm install --no-audit --no-fund --loglevel=error
 if errorlevel 1 goto :failed_in_folder
 popd
 
-echo [5/7] Preparing the worker...
+echo [6/8] Preparing the worker...
 if exist worker\.venv\Scripts\python.exe goto :worker_update
 py -3.12 -m venv worker\.venv
 rem The 0.3.2 CPU wheel is the one that runs on this PC (no compiler needed).
@@ -47,7 +56,7 @@ if errorlevel 1 goto :failed
 worker\.venv\Scripts\python -m pip install -q --disable-pip-version-check -e worker
 if errorlevel 1 goto :failed
 
-echo [6/7] Opening the Telegram tunnel...
+echo [7/8] Opening the Telegram tunnel...
 rem A Cloudflare quick tunnel gives the server a public https address, so
 rem Telegram can pass on /quiz messages (D-28). No account needed. The
 rem address is new on every start; the server tells Telegram each time.
@@ -75,7 +84,7 @@ goto :start_apps
 echo     Telegram can reach this PC at %TELEGRAM_WEBHOOK_URL%
 
 :start_apps
-echo [7/7] Starting the server, website and worker...
+echo [8/8] Starting the server, website and worker...
 start "AI Platform - server" /D backend cmd /k .venv\Scripts\python manage.py runserver 8000
 start "AI Platform - website" /D frontend cmd /k npm run dev
 
@@ -116,6 +125,12 @@ exit /b 0
 
 :no_python
 echo     Python 3.12 is missing. Install it from python.org, then run start.bat again.
+pause
+exit /b 1
+
+:no_docker
+echo     Docker is not running. Open Docker Desktop, wait until it says it is running, then run start.bat again.
+echo     (Install it from docker.com if you do not have it yet.)
 pause
 exit /b 1
 

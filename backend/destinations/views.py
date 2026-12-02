@@ -11,7 +11,7 @@ from jobs.models import Job
 
 from . import inbox, telegram
 from .models import Delivery, Destination, TelegramChat
-from .sender import run_in_background
+from .sender import enqueue
 from .serializers import AddTelegramSerializer, ChooseChatSerializer, DeliverySerializer, DestinationSerializer
 
 CONNECTED_TEXT = "This chat is now connected to AI Platform. Your quiz polls will arrive here."
@@ -145,7 +145,7 @@ class RetryDeliveryView(APIView):
         delivery.status = Delivery.Status.PENDING
         delivery.attempts += 1
         delivery.save(update_fields=["status", "attempts"])
-        run_in_background(delivery.id)
+        enqueue(delivery.id)
         delivery.refresh_from_db()
         return Response(DeliverySerializer(delivery).data)
 

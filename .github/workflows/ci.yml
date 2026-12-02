@@ -30,6 +30,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Redis, to run the WebSocket tests on the real channel layer (D-31).
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       DJANGO_SECRET_KEY: ci-only-not-secret
@@ -47,6 +57,11 @@ jobs:
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py check
       - run: pytest
+      # The same WebSocket tests again, with Redis as the channel layer the
+      # way the PC runs them, instead of the in-memory one.
+      - run: pytest jobs/tests/test_job_socket.py workers/tests/test_link.py
+        env:
+          REDIS_URL: redis://localhost:6379/0
 
   frontend:
     runs-on: ubuntu-latest

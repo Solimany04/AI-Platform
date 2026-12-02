@@ -113,9 +113,42 @@ ASGI_APPLICATION = "config.asgi.application"
 # On Neon the URL ends with ?sslmode=require.
 DATABASES = {"default": env.db("DATABASE_URL")}
 
-# One server process in v1, so channel messages can live in memory.
-# Redis is the upgrade path when we run more than one process (D-14, D-15).
-CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+# Redis (D-31) does three jobs: the Celery broker, the cache (API rate
+# limits, Telegram pacing) and the Channels layer, which lets more than one
+# server process send WebSocket messages to each other's workers. On this
+# PC docker compose runs it: redis://localhost:6379/0.
+#
+# Without REDIS_URL (tests, a quick look without Docker) everything falls
+# back to one process: memory for the cache and channel layer, and Celery
+# tasks run inline instead of in a worker.
+REDIS_URL = env("REDIS_URL", default="")
+
+if REDIS_URL:
+    CHANNEL_LAYERS = {
+        "default": {"BACKEND": "channels_redis.core.RedisChannelLayer", "CONFIG": {"hosts": [REDIS_URL]}}
+    }
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}}
+else:
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# Celery (config/celery.py).
+CELERY_BROKER_URL = REDIS_URL or "memory://"
+CELERY_TASK_ALWAYS_EAGER = not REDIS_URL  # no broker: run the task right away, in this process
+CELERY_TASK_EAGER_PROPAGATES = True
+# A task is removed from the queue only after it finished, not when a
+# worker took it. If the worker dies mid-task, Redis hands it to another.
+# Tasks must be safe to run twice for this; delivery is (sent_count).
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+# Take one task at a time, so a long delivery does not hold others back.
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TIMEZONE = "UTC"
+# Redis redelivers an unacknowledged task after this long. It must be
+# longer than the longest task (delivery: 15 minutes, destinations/tasks.py).
+CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 3600}
 
 # Our own User model (accounts.User). Set before the first migration,
 # because swapping it later means rebuilding the database.
