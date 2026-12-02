@@ -24,4 +24,9 @@ RUN useradd --create-home app && chown -R app /app
 USER app
 
 EXPOSE 8000
-CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "config.asgi:application"]
+# One process can use one CPU core. Uvicorn starts WEB_CONCURRENCY processes
+# on the same port; the channel layer in Redis lets a job submitted to one
+# process wake a PC worker connected to another. Channels has no lifespan
+# events, so they are off.
+ENV WEB_CONCURRENCY=1
+CMD ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8000", "--lifespan", "off"]
