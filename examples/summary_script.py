@@ -26,10 +26,11 @@ How it works (retrieve, then map-reduce):
 import json
 
 MAX_CHUNKS = 12  # how many parts of the chat the model reads closely
+MAX_NOTES = 8  # per part; keeps each answer well inside its token budget
 
 NOTES_SCHEMA = {
     "type": "object",
-    "properties": {"notes": {"type": "array", "items": {"type": "string"}}},
+    "properties": {"notes": {"type": "array", "maxItems": MAX_NOTES, "items": {"type": "string"}}},
     "required": ["notes"],
     "additionalProperties": False,
 }
@@ -37,6 +38,7 @@ NOTES_SCHEMA = {
 MAP_PROMPT = """You read one part of a chat for a user who has a goal.
 Write short notes with only the facts from this part that help the goal:
 decisions, dates, deadlines, numbers, names, open questions.
+At most 8 notes, each one short sentence. Do not copy whole messages.
 Keep who said what when it matters. Skip greetings and small talk.
 Lines marked (chat event), (deleted a message) or (sent image) are part of
 what happened; mention them only if they matter for the goal.
@@ -64,9 +66,14 @@ def run(chat, llm):
                 {"role": "user", "content": f"Goal: {chat.goal}\n\nChat part:\n{chunk.text}"},
             ],
             schema=NOTES_SCHEMA,
-            max_tokens=512,
+            max_tokens=1024,  # Arabic takes more tokens per word than English
         )
-        notes += json.loads(reply)["notes"]
+        try:
+            notes += json.loads(reply)["notes"]
+        except json.JSONDecodeError:
+            # The answer ran past max_tokens and was cut off. Skip this part,
+            # say so, and keep the rest of the summary.
+            llm.report(f"Part {i} was skipped: the model's notes were cut off.")
 
     if not notes:
         return "The chat has nothing about this goal."
