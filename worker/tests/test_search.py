@@ -26,8 +26,13 @@ def test_message_line():
     assert message_line(Message("Omar", None, "hi")) == "Omar: hi"
     assert message_line(Message("", None, "Sara added Omar", "system")) == "(chat event) Sara added Omar"
     assert message_line(Message("Omar", None, "", "deleted")) == "Omar: (deleted a message)"
-    assert message_line(Message("Omar", None, "Room 4", "media", "image")) == "Omar: (sent image) Room 4"
-    assert message_line(Message("Omar", None, "", "media")) == "Omar: (sent a file)"
+    assert message_line(Message("Omar", None, "Room 4", "media", "image")) == (
+        "Omar: (sent a photo; its content is not in the text) Caption: Room 4"
+    )
+    assert message_line(Message("Omar", None, "", "media", "audio")) == (
+        "Omar: (sent a voice message or audio; its content is not in the text)"
+    )
+    assert message_line(Message("Omar", None, "", "media")) == "Omar: (sent a file; its content is not in the text)"
 
 
 def test_chunks_keep_order_and_stay_under_the_limit():
