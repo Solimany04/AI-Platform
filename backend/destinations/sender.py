@@ -80,7 +80,7 @@ def deliver(delivery_id, final_attempt: bool = True):
     # Claim it. If another task is already sending, that one will also
     # pick up the newest polls, so there is nothing to do here.
     claimed = Delivery.objects.filter(pk=delivery_id, status=Delivery.Status.PENDING).update(
-        status=Delivery.Status.SENDING
+        status=Delivery.Status.SENDING, last_activity_at=timezone.now()
     )
     if not claimed:
         return
@@ -101,7 +101,8 @@ def deliver(delivery_id, final_attempt: bool = True):
                 _send_with_rate_limit(token, chat_id, polls[index])
                 _mark_sent(delivery_id)
                 delivery.sent_count = index + 1
-                delivery.save(update_fields=["sent_count"])
+                delivery.last_activity_at = timezone.now()
+                delivery.save(update_fields=["sent_count", "last_activity_at"])
             outcome = _finish_or_wait(delivery_id, job, destination.label)
             if outcome:
                 break

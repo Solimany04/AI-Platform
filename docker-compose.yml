@@ -1,8 +1,8 @@
 # Services for running the platform on this PC (D-31).
 #
-#   docker compose up -d redis celery-worker   what start.bat runs
-#   docker compose up -d db                    a local PostgreSQL, if you
-#                                              do not use Neon
+#   docker compose up -d redis celery-worker celery-beat   what start.bat runs
+#   docker compose up -d db                                a local PostgreSQL,
+#                                                          if you do not use Neon
 #
 # The Django server, website and PC worker still run outside Docker
 # (start.bat). The Celery containers read the same backend/.env as the
@@ -58,6 +58,29 @@ services:
       timeout: 10s
       retries: 3
       start_period: 20s
+    restart: unless-stopped
+
+  # Queues the scheduled tasks on time (D-32): the stuck-job reaper every
+  # minute, the stuck-delivery reaper every 5 minutes, and the nightly
+  # clean-up of old inputs and idempotency keys. Run exactly one.
+  celery-beat:
+    build: ./backend
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Beat rewrites its schedule file as it runs; a stale file means it hangs.
+      test: ["CMD-SHELL", "find /tmp -maxdepth 1 -name 'celerybeat-schedule*' -mmin -10 | grep -q ."]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     restart: unless-stopped
 
 volumes:

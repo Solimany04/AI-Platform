@@ -82,6 +82,9 @@ class Delivery(models.Model):
     response_code = models.PositiveIntegerField(null=True, blank=True)
     last_error = models.TextField(blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
+    # When a task last claimed it or sent a poll. A delivery left "sending"
+    # with no activity for long means its task died; the reaper frees it.
+    last_activity_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
