@@ -8,7 +8,11 @@ sent to the website. Two formats are supported:
 - Telegram Desktop "Export chat history" as JSON (result.json)
 
 Both become the same Message list, so the summary code does not care
-where a chat came from.
+where a chat came from. Nothing is dropped (owner, 2026-12-02): system
+lines ("Sara added Omar"), deleted messages and photos stay in the list
+with a kind, because they are part of what happened in the chat. A photo
+keeps its file name when the chat was exported with media, so a later
+step can describe the picture.
 """
 
 import json
@@ -23,11 +27,17 @@ class ExportError(ValueError):
     """The file can't be read as a chat; the message says why, for the user."""
 
 
+TEXT, MEDIA, DELETED, SYSTEM = "text", "media", "deleted", "system"
+
+
 @dataclass(frozen=True)
 class Message:
-    sender: str
+    sender: str  # empty for system lines
     time: datetime | None
-    text: str
+    text: str  # for media: the caption, if any
+    kind: str = TEXT
+    media_type: str | None = None  # image, video, audio, sticker, document, gif
+    media_file: str | None = None  # file name inside the export, when it has media
 
 
 def read_export(filename: str, data: bytes) -> list[Message]:
@@ -69,19 +79,27 @@ _HEADER = re.compile(
     r"\]?\s*(?:-\s*)?(?P<rest>.*)$"
 )
 
-# What WhatsApp writes instead of a photo, voice note or deleted message.
-_PLACEHOLDERS = (
-    "<media omitted>",
-    "<attached:",
-    "image omitted",
-    "video omitted",
-    "audio omitted",
-    "sticker omitted",
-    "document omitted",
-    "gif omitted",
-    "this message was deleted",
-    "you deleted this message",
-)
+# What WhatsApp writes instead of a photo, voice note or deleted message,
+# in English and Arabic phone settings.
+_DELETED = ("this message was deleted", "you deleted this message", "تم حذف هذه الرسالة", "لقد حذفت هذه الرسالة")
+_OMITTED = {  # iPhone: "image omitted"; Android: "<Media omitted>" (type unknown)
+    "image omitted": "image",
+    "video omitted": "video",
+    "audio omitted": "audio",
+    "sticker omitted": "sticker",
+    "document omitted": "document",
+    "gif omitted": "gif",
+    "<media omitted>": None,
+    "<تم استبعاد الوسائط>": None,
+}
+# Exported with media: "IMG-20231231-WA0001.jpg (file attached)" on Android,
+# "<attached: 00000012-PHOTO-2023-12-31-21-15-30.jpg>" on iPhone.
+_ATTACHED = re.compile(r"^(?:<attached: (?P<ios>[^>]+)>|(?P<android>\S+\.\w{2,4}) \(file attached\))\s*(?P<caption>.*)$", re.S)
+_FILE_TYPES = {
+    "IMG": "image", "PHOTO": "image", "VID": "video", "VIDEO": "video", "AUD": "audio",
+    "AUDIO": "audio", "PTT": "audio", "STK": "sticker", "STICKER": "sticker", "DOC": "document",
+    "GIF": "gif",
+}
 
 
 def _clean(line: str) -> str:
@@ -89,29 +107,50 @@ def _clean(line: str) -> str:
 
 
 def read_whatsapp_txt(text: str) -> list[Message]:
-    raw = []  # (date parts, time, am/pm, sender, text), dates parsed later
+    raw = []  # [date parts, time, am/pm, sender, text], dates parsed later
     for line in text.replace("\r\n", "\n").split("\n"):
         line = _clean(line)
         match = _HEADER.match(line)
         if match:
             sender, sep, body = match["rest"].partition(": ")
-            if not sep:
-                # "Sara added Omar", "Messages are end-to-end encrypted": not a message.
-                raw.append(None)
-                continue
+            if not sep:  # "Sara added Omar": a system line, no sender
+                sender, body = "", match["rest"]
             parts = [int(p) for p in re.split(r"[./-]", match["date"])]
             raw.append([parts, match["time"], match["ampm"], sender.strip(), body])
-        elif raw and raw[-1] is not None:
+        elif raw:
             raw[-1][4] += "\n" + line  # a message with several lines
-    entries = [entry for entry in raw if entry is not None]
-    day_first = _day_comes_first([entry[0] for entry in entries])
+    day_first = _day_comes_first([entry[0] for entry in raw])
     messages = []
-    for parts, clock, ampm, sender, body in entries:
+    for parts, clock, ampm, sender, body in raw:
         body = body.strip()
-        if not body or body.lower().startswith(_PLACEHOLDERS):
+        if not body:
             continue
-        messages.append(Message(sender, _to_datetime(parts, clock, ampm, day_first), body))
+        when = _to_datetime(parts, clock, ampm, day_first)
+        messages.append(_whatsapp_message(sender, when, body))
     return messages
+
+
+def _whatsapp_message(sender: str, when: datetime | None, body: str) -> Message:
+    if not sender:
+        return Message("", when, body, SYSTEM)
+    lower = body.lower()
+    if lower.startswith(_DELETED):
+        return Message(sender, when, "", DELETED)
+    for placeholder, media_type in _OMITTED.items():
+        if lower.startswith(placeholder):
+            return Message(sender, when, body[len(placeholder) :].strip(), MEDIA, media_type)
+    attached = _ATTACHED.match(body)
+    if attached:
+        name = attached["ios"] or attached["android"]
+        return Message(sender, when, attached["caption"].strip(), MEDIA, _media_type(name), name)
+    return Message(sender, when, body)
+
+
+def _media_type(filename: str) -> str | None:
+    for part in re.split(r"[-_.]", filename.upper()):
+        if part in _FILE_TYPES:
+            return _FILE_TYPES[part]
+    return None
 
 
 def _day_comes_first(dates: list[list[int]]) -> bool:
@@ -161,14 +200,44 @@ def read_telegram_json(data: bytes) -> list[Message]:
         raise ExportError("This is not a Telegram chat export (no messages list).")
     messages = []
     for item in export["messages"]:
-        if not isinstance(item, dict) or item.get("type") != "message":
-            continue  # service messages: joins, pins, calls
+        if not isinstance(item, dict):
+            continue
+        when = _telegram_time(item.get("date"))
         text = _telegram_text(item.get("text", "")).strip()
-        if not text:
-            continue  # a photo or sticker with no caption
-        sender = item.get("from") or item.get("actor") or "Unknown"
-        messages.append(Message(str(sender), _telegram_time(item.get("date")), text))
+        if item.get("type") == "service":  # joins, pins, calls, title changes
+            action = str(item.get("action", "")).replace("_", " ")
+            line = " ".join(part for part in (str(item.get("actor") or ""), action, text) if part)
+            if line:
+                messages.append(Message("", when, line, SYSTEM))
+            continue
+        if item.get("type") != "message":
+            continue
+        sender = str(item.get("from") or "Unknown")
+        if "photo" in item:
+            messages.append(Message(sender, when, text, MEDIA, "image", _telegram_file(item["photo"])))
+        elif "file" in item or "media_type" in item:
+            media_type = _TELEGRAM_MEDIA.get(item.get("media_type"), "document")
+            messages.append(Message(sender, when, text, MEDIA, media_type, _telegram_file(item.get("file"))))
+        elif text:
+            messages.append(Message(sender, when, text))
     return messages
+
+
+_TELEGRAM_MEDIA = {
+    "sticker": "sticker",
+    "animation": "gif",
+    "video_file": "video",
+    "video_message": "video",
+    "voice_message": "audio",
+    "audio_file": "audio",
+}
+
+
+def _telegram_file(path) -> str | None:
+    """Telegram writes a path when exported with media, else a note like "(File not included...)"."""
+    if isinstance(path, str) and path and not path.startswith("("):
+        return path
+    return None
 
 
 def _telegram_text(text) -> str:
