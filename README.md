@@ -17,12 +17,14 @@ Telegram, the dashboard or a webhook.
 
 ## Run it on Windows with one click
 
-Needs Python 3.12, Node.js 20+ and Git. The database is the free Neon one.
+Needs Python 3.12, Node.js 20+, Git and Docker Desktop (for Redis and the
+Celery worker). The database is the free Neon one.
 
 1. Double-click `start.bat`. It gets the latest code, installs what is
    missing (first run only), updates the database and the demo account,
-   then opens the server, the website and the PC worker in their own
-   windows, and the website in your browser.
+   starts Redis and the Celery worker in Docker, then opens the server,
+   the website and the PC worker in their own windows, and the website in
+   your browser.
 2. First run only: paste your Neon connection string when asked (it is
    saved in `backend/.env`, which is never committed), and sign up on the
    website. The worker window links this PC to your account by itself
@@ -46,11 +48,11 @@ Without the tunnel (`TELEGRAM_WEBHOOK_URL` empty), bots only send polls.
 
 ## Run it locally
 
-You need Python 3.12+, Node 20+ and Docker (for PostgreSQL).
+You need Python 3.12+, Node 20+ and Docker (for PostgreSQL and Redis).
 
 ```bash
-# 1. Database
-docker compose up -d
+# 1. Database and Redis
+docker compose up -d db redis
 
 # 2. Backend (http://127.0.0.1:8000)
 cd backend
@@ -61,7 +63,10 @@ python manage.py migrate
 python manage.py createsuperuser   # optional, for /admin
 python manage.py runserver
 
-# 3. Frontend (http://localhost:3000), in a second terminal
+# 3. Celery worker (sends polls to Telegram), in a second terminal
+cd backend && celery -A config worker -l info
+
+# 4. Frontend (http://localhost:3000), in a second terminal
 cd frontend
 npm install
 npm run dev

@@ -1,4 +1,12 @@
-# Local PostgreSQL for development. Start it with: docker compose up -d
+# Services for running the platform on this PC (D-31).
+#
+#   docker compose up -d redis celery-worker   what start.bat runs
+#   docker compose up -d db                    a local PostgreSQL, if you
+#                                              do not use Neon
+#
+# The Django server, website and PC worker still run outside Docker
+# (start.bat). The Celery containers read the same backend/.env as the
+# server, so they use the same database and keys.
 services:
   db:
     image: postgres:16
@@ -10,6 +18,48 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiplatform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Broker for Celery, cache for rate limits and Telegram pacing, and the
+  # Channels layer for WebSockets.
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379" # this PC only, never the network
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Runs background tasks: sending polls to Telegram. Never LLM work; that
+  # stays on the user's PC worker.
+  celery-worker:
+    build: ./backend
+    command: celery -A config worker -l info --concurrency 4
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379/0 # inside Docker, Redis is "redis", not localhost
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout 5"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
 
 volumes:
   pgdata:
+  redisdata:

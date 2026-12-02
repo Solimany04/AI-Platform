@@ -2,7 +2,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
-from destinations import crypto, sender, telegram
+from destinations import crypto, sender, tasks, telegram
 from destinations.models import Delivery, Destination
 from jobs import dispatch
 from jobs.models import Script, TaskType
@@ -41,7 +41,6 @@ class FakeTelegram:
 
 @pytest.fixture(autouse=True)
 def fake(monkeypatch, settings):
-    settings.DELIVERY_INLINE = True
     fake = FakeTelegram()
     monkeypatch.setattr(telegram, "call", fake)
     monkeypatch.setattr(sender.time, "sleep", lambda seconds: None)
@@ -199,6 +198,93 @@ class TestDelivery:
         job = self.run_job(web, user, [destination["id"]], [POLL])
         assert job["deliveries"][0]["status"] == "sent"
         assert 7 in waits
+
+    # The queue (D-31): Telegram being unreachable is retried by Celery; a
+    # refusal from Telegram is not.
+
+    def unreachable_for(self, fake, monkeypatch, question, times):
+        original = fake.__call__
+        left = {"n": times}
+
+        def flaky(token, method, payload=None, timeout=20):
+            if method == "sendPoll" and payload["question"] == question and left["n"]:
+                left["n"] -= 1
+                fake.calls.append(("sendPoll-failed", payload))
+                raise telegram.TelegramError("Cannot reach Telegram (timed out).")
+            return original(token, method, payload, timeout)
+
+        monkeypatch.setattr(telegram, "call", flaky)
+
+    def queue_by_hand(self, monkeypatch):
+        """Keep tasks out of the inline queue, so a test can run each attempt itself."""
+        queued = []
+        monkeypatch.setattr(sender, "enqueue", queued.append)
+        return queued
+
+    def test_unreachable_telegram_is_retried_and_resumes(self, web, user, fake, monkeypatch):
+        destination = add_bot(web)
+        queued = self.queue_by_hand(monkeypatch)
+        self.unreachable_for(fake, monkeypatch, "B?", times=1)
+        self.run_job(web, user, [destination["id"]], [POLL, {**POLL, "question": "B?"}])
+        delivery = Delivery.objects.get(pk=queued[0])
+
+        # In tests Celery runs the retry at once instead of after the backoff.
+        result = tasks.deliver_task.apply(args=[str(delivery.id)], throw=False)
+
+        assert result.state == "SUCCESS"
+        delivery.refresh_from_db()
+        assert delivery.status == "sent" and delivery.sent_count == 2
+        assert [m for m, _ in fake.calls].count("sendPoll-failed") == 1
+        assert fake.sent_polls() == ["2 + 2?", "B?"]  # the retry did not send poll 1 again
+
+    def test_a_transient_error_hands_the_delivery_back(self, web, user, fake, monkeypatch):
+        destination = add_bot(web)
+        queued = self.queue_by_hand(monkeypatch)
+        self.unreachable_for(fake, monkeypatch, "B?", times=1)
+        self.run_job(web, user, [destination["id"]], [POLL, {**POLL, "question": "B?"}])
+
+        with pytest.raises(sender.TransientDeliveryError):
+            sender.deliver(queued[0], final_attempt=False)
+        delivery = Delivery.objects.get(pk=queued[0])
+        assert delivery.status == "pending" and delivery.sent_count == 1  # free for the retry to claim
+        assert "Cannot reach Telegram" in delivery.last_error
+
+    def test_the_last_retry_records_the_failure(self, web, user, fake, monkeypatch):
+        destination = add_bot(web)
+        queued = self.queue_by_hand(monkeypatch)
+        self.unreachable_for(fake, monkeypatch, "2 + 2?", times=100)
+        self.run_job(web, user, [destination["id"]], [POLL])
+
+        result = tasks.deliver_task.apply(args=[str(queued[0])], retries=tasks.MAX_RETRIES)
+        assert result.state == "SUCCESS"  # the task ended; the delivery records the failure
+        delivery = Delivery.objects.get(pk=queued[0])
+        assert delivery.status == "failed"
+        assert "Cannot reach Telegram" in delivery.last_error
+
+    def test_a_refusal_is_not_retried(self, web, user, fake, monkeypatch):
+        destination = add_bot(web)
+        fake.fail_on["sendPoll"] = telegram.TelegramError("Forbidden: bot was blocked by the user", code=403)
+        job = self.run_job(web, user, [destination["id"]], [POLL])
+
+        assert job["deliveries"][0]["status"] == "failed"
+        assert [m for m, _ in fake.calls].count("sendPoll") == 1
+
+
+def test_which_errors_are_worth_retrying():
+    assert sender.is_transient(telegram.TelegramError("timed out"))
+    assert sender.is_transient(telegram.TelegramError("Bad Gateway", code=502))
+    assert not sender.is_transient(telegram.TelegramError("Bad Request", code=400))
+    assert not sender.is_transient(telegram.TelegramError("Too Many Requests", code=429))
+
+
+def test_pace_is_shared_through_the_cache(monkeypatch):
+    """Two polls of one delivery keep Telegram's pace even from different processes."""
+    waits = []
+    monkeypatch.setattr(sender.time, "sleep", waits.append)
+    sender._keep_pace("d1", 1.1)  # nothing sent yet: no wait
+    sender._mark_sent("d1")
+    sender._keep_pace("d1", 1.1)
+    assert len(waits) == 1 and 0 < waits[0] <= 1.1
 
 
 @pytest.mark.django_db

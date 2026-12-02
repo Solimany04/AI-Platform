@@ -32,7 +32,6 @@ class FakeTelegramWithFiles(FakeTelegram):
 
 @pytest.fixture(autouse=True)
 def fake(monkeypatch, settings):
-    settings.DELIVERY_INLINE = True
     settings.TELEGRAM_WEBHOOK_URL = TUNNEL
     fake = FakeTelegramWithFiles()
     monkeypatch.setattr(telegram, "call", fake)

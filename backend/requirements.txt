@@ -8,3 +8,9 @@ django-environ>=0.12,<1
 cryptography>=44,<47
 whitenoise>=6.8,<7
 drf-spectacular>=0.28,<1
+celery[redis]>=5.4,<6
+channels-redis>=4.2,<5
+# redis-py 8 makes channels-redis drop an idle WebSocket after 5 seconds
+# ("Timeout reading from redis"), found by the load test. Keep 7 until
+# channels-redis supports 8 (workers/tests/test_redis_layer.py checks it).
+redis>=5,<8

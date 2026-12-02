@@ -1,9 +1,10 @@
 """
 Messages people send to a user's bot (D-27, D-28). Telegram posts each one
 to our webhook and we handle it right there: a job is created and the bot
-replies within a second or two. The request thread is the right place,
-because waking the owner's worker must happen from the server's own
-thread pool (the channel layer is in memory, D-14).
+replies within a second or two. It stays in the request, not in Celery:
+the work is a few quick database writes and one reply, and the person in
+the chat is waiting for it. Waking the owner's worker goes through the
+channel layer (Redis on the PC, D-31; memory without it, D-14).
 
 /start or /help    how to use the bot
 /quiz <questions>  a quiz job on the bot owner's PC; polls come back here

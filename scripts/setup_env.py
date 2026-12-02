@@ -25,6 +25,8 @@ DEFAULTS = {
     "DJANGO_DEBUG": "True",
     "DJANGO_ALLOWED_HOSTS": "localhost,127.0.0.1",
     "DJANGO_CSRF_TRUSTED_ORIGINS": "http://localhost:3000",
+    # Redis from docker compose (D-31): broker, cache and WebSocket layer.
+    "REDIS_URL": "redis://localhost:6379/0",
 }
 
 
