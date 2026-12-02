@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/scripts", label: "Scripts" },
   { href: "/jobs", label: "Jobs" },
   { href: "/destinations", label: "Destinations" },
+  { href: "/api-keys", label: "API keys" },
 ];
 
 // Shared frame for private pages: checks the login, then shows the nav.

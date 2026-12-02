@@ -213,6 +213,24 @@ export const destinations = {
 };
 
 // Turns a DRF error body into one readable line for the page.
+export type ApiKey = {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  key?: string; // only in the answer to create, shown once
+};
+
+// Keys for the public API at /api/v1/ (D-29). Managed with the session
+// cookie only, so a leaked key cannot make more keys.
+export const apiKeys = {
+  list: () => api<ApiKey[]>("/api-keys/"),
+  create: (name: string) => api<ApiKey>("/api-keys/", { method: "POST", body: { name } }),
+  revoke: (id: string) => api<ApiKey>(`/api-keys/${id}/revoke/`, { method: "POST" }),
+};
+
 export function errorText(err: unknown): string {
   if (!(err instanceof ApiError)) return "Something went wrong. Is the server running?";
   const messages = Object.values(err.fields).flat();
