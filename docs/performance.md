@@ -22,11 +22,15 @@ rounded up; an empty cell means it was not measured yet.
 | Scenario | Command | Requests/s | p50 ms | p95 ms | p99 ms | Errors |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Submit jobs | `locust ... -u 50 -t 2m --tags submit` | 32.18 | 1200 | 1500 | 2600 | 0 of 3839 |
-| 2. List and detail reads | `locust ... -u 50 -t 2m --tags read` | | | | | |
+| 2. List and detail reads | `locust ... -u 50 -t 2m --tags read` | 50.96 | 640 | 860 | 1400 | 0 of 6083 |
 
 | Scenario | Command | Jobs/min | p50 ms | p95 ms | p99 ms | Duplicate claims |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3. End to end | `e2e.py --jobs 2000 --concurrency 20` | | | | | |
+| 3. End to end | `e2e.py --jobs 2000 --concurrency 20` | 517.4 | 806 | 1457 | 1748 | 0 of 2000 |
+
+Scenarios 2 and 3 ran on a freshly seeded database, read first, then end to
+end (2000 of 2000 jobs succeeded in 231.9 s). Scenario 2 per endpoint: job
+list p50 620 ms, p95 940 ms; job detail p50 650 ms, p95 830 ms.
 
 Scenario 1 was run twice on 2026-12-02. The table has the first run, on a
 freshly seeded database. The second run, with the first run's 3839 jobs
@@ -53,5 +57,6 @@ machine and data.
   the fake workers had worked through the 7565 jobs that the two scenario-1
   runs left queued (the claim takes the oldest queued job first). Its
   numbers (205.2 jobs/min, p50 390044 ms) describe that backlog, not the
-  scenario, so they are not in the table. `e2e.py` now cancels the test
-  accounts' queued jobs before it starts.
+  scenario, so they are not in the table; the run in the table was repeated on a
+  fresh database. `e2e.py` now cancels the test accounts' queued jobs
+  before it starts.
