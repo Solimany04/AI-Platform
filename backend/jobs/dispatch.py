@@ -123,7 +123,7 @@ def record_result(worker, job_id, output) -> bool:
     try:
         polls = clean_polls(output)
     except InvalidOutput as err:
-        _fail(job, f"The script's output was rejected. {err}")
+        fail_job(job, f"The script's output was rejected. {err}")
         return True
     if polls[: len(sent_early)] != sent_early:
         # Polls already on Telegram can't be taken back, so they stay.
@@ -151,17 +151,17 @@ def record_failure(worker, job_id, error) -> bool:
     job = running_job(worker, job_id)
     if job is None:
         return False
-    _fail(job, str(error) or "The worker reported an error.")
+    fail_job(job, str(error) or "The worker reported an error.")
     return True
 
 
 def fail_running_jobs(worker, reason: str):
     """Called when a worker disconnects in the middle of a job."""
     for job in Job.objects.filter(worker=worker, status=Job.Status.RUNNING):
-        _fail(job, reason)
+        fail_job(job, reason)
 
 
-def _fail(job, message: str):
+def fail_job(job, message: str):
     message = message[:MAX_ERROR]
     job.status = Job.Status.FAILED
     job.error_message = message

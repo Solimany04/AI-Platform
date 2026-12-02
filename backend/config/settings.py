@@ -9,6 +9,7 @@ same file works everywhere. Copy .env.example to .env for local work.
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -149,6 +150,21 @@ CELERY_TIMEZONE = "UTC"
 # Redis redelivers an unacknowledged task after this long. It must be
 # longer than the longest task (delivery: 15 minutes, destinations/tasks.py).
 CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 3600}
+
+# Celery beat: the scheduler that queues these tasks on time (D-32). It
+# runs as its own process (docker compose service "celery-beat").
+CELERY_BEAT_SCHEDULE = {
+    "reap-stuck-jobs": {"task": "jobs.tasks.reap_stuck_jobs", "schedule": 60.0},
+    "reap-stuck-deliveries": {"task": "destinations.tasks.reap_stuck_deliveries", "schedule": 300.0},
+    "delete-old-attachments": {
+        "task": "jobs.tasks.delete_old_attachments",
+        "schedule": crontab(hour=3, minute=0),  # daily, 03:00 UTC
+    },
+    "delete-expired-idempotency-keys": {
+        "task": "api.tasks.delete_expired_idempotency_keys",
+        "schedule": crontab(hour=3, minute=15),
+    },
+}
 
 # Our own User model (accounts.User). Set before the first migration,
 # because swapping it later means rebuilding the database.

@@ -31,13 +31,14 @@ if errorlevel 1 goto :failed_in_folder
 if errorlevel 1 goto :failed_in_folder
 popd
 
-echo [4/8] Starting Redis and the Celery worker in Docker...
+echo [4/8] Starting Redis and Celery in Docker...
 rem Redis is the task queue, cache and WebSocket layer; the Celery worker
-rem sends polls to Telegram in the background (D-31). Both run in Docker
-rem Desktop, because Celery does not support Windows.
+rem sends polls to Telegram in the background (D-31), and beat runs the
+rem scheduled clean-up (D-32). They run in Docker Desktop, because Celery
+rem does not support Windows.
 docker info >nul 2>&1
 if errorlevel 1 goto :no_docker
-docker compose up -d --build --wait redis celery-worker
+docker compose up -d --build --wait redis celery-worker celery-beat
 if errorlevel 1 goto :failed
 
 echo [5/8] Preparing the website...
