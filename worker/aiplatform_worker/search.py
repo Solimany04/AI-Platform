@@ -48,6 +48,16 @@ class Chunk:
     end: datetime | None
 
 
+MEDIA_NAMES = {
+    "image": "a photo",
+    "video": "a video",
+    "audio": "a voice message or audio",
+    "sticker": "a sticker",
+    "gif": "a GIF",
+    "document": "a file",
+}
+
+
 def message_line(message: Message) -> str:
     """One line per message, so the model sees what happened, not only the text."""
     when = f"[{message.time:%Y-%m-%d %H:%M}] " if message.time else ""
@@ -56,8 +66,11 @@ def message_line(message: Message) -> str:
     if message.kind == DELETED:
         return f"{when}{message.sender}: (deleted a message)"
     if message.kind == MEDIA:
-        sent = f"(sent {message.media_type or 'a file'})"
-        return f"{when}{message.sender}: {sent} {message.text}".rstrip()
+        # Say plainly that the content is missing: a small model otherwise
+        # invents what a voice note said (owner's test, 2026-12-02).
+        sent = f"(sent {MEDIA_NAMES.get(message.media_type, 'a file')}; its content is not in the text)"
+        caption = f" Caption: {message.text}" if message.text else ""
+        return f"{when}{message.sender}: {sent}{caption}"
     return f"{when}{message.sender}: {message.text}"
 
 

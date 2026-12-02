@@ -40,16 +40,22 @@ Write short notes with only the facts from this part that help the goal:
 decisions, dates, deadlines, numbers, names, open questions.
 At most 8 notes, each one short sentence. Do not copy whole messages.
 Keep who said what when it matters. Skip greetings and small talk.
-Lines marked (chat event), (deleted a message) or (sent image) are part of
+Lines marked (chat event), (deleted a message) or (sent ...) are part of
 what happened; mention them only if they matter for the goal.
+A (sent ...) line means a voice message, photo, video or file was sent, but
+you cannot hear or see it. Never guess or invent what it said or showed.
+Note only that it was sent, by whom and when, plus its caption if any.
+Only write facts the messages state; do not draw conclusions about
+feelings or intentions that nobody wrote.
 If nothing in this part helps the goal, return an empty list.
 Write the notes in the same language as the goal."""
 
 REDUCE_PROMPT = """You write a summary of a chat for a user, from notes taken
 in time order. Answer the user's goal directly first, then the supporting
 points as a short Markdown list. Keep dates, numbers and names exact.
-Say plainly when the chat does not answer part of the goal.
-Do not add anything that is not in the notes.
+Say plainly when the chat does not answer part of the goal; never guess.
+Do not add anything that is not in the notes. The notes cannot know what
+a voice message, photo or file contained; never state its content.
 Write in the same language as the goal."""
 
 
