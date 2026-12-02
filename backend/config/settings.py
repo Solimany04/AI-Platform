@@ -192,6 +192,9 @@ REST_FRAMEWORK = {
     # Limits for endpoints that take guesses, like pairing codes.
     "DEFAULT_THROTTLE_RATES": {
         "worker_pair": "10/min",
+        # The public API, per API key (api/throttling.py, D-33).
+        "api_key": env("API_RATE_LIMIT", default="120/min"),
+        "api_job_create": env("API_JOB_CREATE_RATE_LIMIT", default="30/min"),
     },
 }
 
@@ -199,7 +202,8 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "AI Platform API",
     "DESCRIPTION": (
         "Submit AI jobs that run on your own PC worker. "
-        "Authenticate with `Authorization: Bearer <API key>`; make a key on the website."
+        "Authenticate with `Authorization: Bearer <API key>`; make a key on the website. "
+        "Each key may send 120 requests and create 30 jobs a minute; over that you get 429 with Retry-After."
     ),
     "VERSION": "1.0.0",
     "PREPROCESSING_HOOKS": ["api.schema.only_v1"],

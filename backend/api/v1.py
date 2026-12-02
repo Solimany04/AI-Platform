@@ -31,12 +31,15 @@ from jobs.serializers import JobCreateSerializer, JobDetailSerializer, JobSerial
 from . import idempotency
 from .authentication import ApiKeyAuthentication
 from .pagination import JobCursorPagination
+from .throttling import ApiKeyJobCreateThrottle, ApiKeyRateThrottle
 
 V1_AUTHENTICATION = [ApiKeyAuthentication, SessionAuthentication]
+V1_THROTTLES = [ApiKeyRateThrottle]
 
 
 class V1TaskTypeListView(APIView):
     authentication_classes = V1_AUTHENTICATION
+    throttle_classes = V1_THROTTLES
 
     @extend_schema(
         summary="List task types",
@@ -50,8 +53,14 @@ class V1TaskTypeListView(APIView):
 
 class V1JobListView(ListAPIView):
     authentication_classes = V1_AUTHENTICATION
+    throttle_classes = V1_THROTTLES
     serializer_class = JobSerializer
     pagination_class = JobCursorPagination
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            return [throttle() for throttle in [*V1_THROTTLES, ApiKeyJobCreateThrottle]]
+        return super().get_throttles()
 
     def get_queryset(self):
         jobs = Job.objects.filter(user=self.request.user).select_related("task_type", "script", "worker")
@@ -98,6 +107,7 @@ class V1JobListView(ListAPIView):
             200: OpenApiResponse(JobDetailSerializer, description="A retry: the job the first request created."),
             400: OpenApiResponse(description="The request is not valid."),
             422: OpenApiResponse(description="The Idempotency-Key was used for a different request."),
+            429: OpenApiResponse(description="Too many requests or new jobs for this key; see Retry-After."),
         },
         tags=["Jobs"],
     )
@@ -142,6 +152,7 @@ class V1JobListView(ListAPIView):
 
 class V1JobDetailView(job_views.JobDetailView):
     authentication_classes = V1_AUTHENTICATION
+    throttle_classes = V1_THROTTLES
 
     @extend_schema(
         summary="Get a job",
@@ -155,6 +166,7 @@ class V1JobDetailView(job_views.JobDetailView):
 
 class V1JobCancelView(job_views.CancelJobView):
     authentication_classes = V1_AUTHENTICATION
+    throttle_classes = V1_THROTTLES
 
     @extend_schema(
         summary="Cancel a job",
@@ -169,6 +181,7 @@ class V1JobCancelView(job_views.CancelJobView):
 
 class V1JobResultView(APIView):
     authentication_classes = V1_AUTHENTICATION
+    throttle_classes = V1_THROTTLES
 
     @extend_schema(
         summary="Get a job's result",
