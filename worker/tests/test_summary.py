@@ -36,13 +36,12 @@ class FakeEngine:
         return "## Summary\n" + text.split("Notes:\n", 1)[1]
 
 
-def run(tmp_path, script=None, chat=CHAT, goal="When is the exam?", cancelled=None):
-    script_file = tmp_path / "script.py"
-    script_file.write_text(script if script is not None else SAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+def run(script=None, chat=CHAT, goal="When is the exam?", cancelled=None):
+    code = script if script is not None else SAMPLE.read_text(encoding="utf-8")
     reports = []
     engine = FakeEngine()
     result = summarize(
-        script_file,
+        code,
         "chat.txt",
         chat.encode(),
         goal,
@@ -54,47 +53,47 @@ def run(tmp_path, script=None, chat=CHAT, goal="When is the exam?", cancelled=No
     return result, reports, engine
 
 
-def test_sample_script_summarizes_toward_the_goal(tmp_path):
-    result, reports, engine = run(tmp_path)
+def test_sample_script_summarizes_toward_the_goal():
+    result, reports, engine = run()
     assert result == "## Summary\n- Exam moved to Sunday\n- exam room 4 at 9"
     assert reports[0] == ("Read 3 messages.", 0)
     assert reports[-1] == ("Done.", 100)
     assert "When is the exam?" in engine.calls[-1][-1]["content"]
 
 
-def test_nothing_about_the_goal(tmp_path):
-    result, _, _ = run(tmp_path, chat="31/12/2023, 21:16 - Omar: football tonight?\n")
+def test_nothing_about_the_goal():
+    result, _, _ = run(chat="31/12/2023, 21:16 - Omar: football tonight?\n")
     assert result == "The chat has nothing about this goal."
 
 
-def test_script_must_return_text(tmp_path):
+def test_script_must_return_text():
     with pytest.raises(ScriptError, match="must return the summary as text"):
-        run(tmp_path, script="def run(chat, llm):\n    return ['a']\n")
+        run(script="def run(chat, llm):\n    return ['a']\n")
 
 
-def test_script_without_run(tmp_path):
+def test_script_without_run():
     with pytest.raises(ScriptError, match=r"run\(chat, llm\)"):
-        run(tmp_path, script="x = 1\n")
+        run(script="x = 1\n")
 
 
-def test_script_error_shows_the_users_line(tmp_path):
+def test_script_error_shows_the_users_line():
     with pytest.raises(ScriptError, match="ZeroDivisionError") as err:
-        run(tmp_path, script="def run(chat, llm):\n    return 1 / 0\n")
+        run(script="def run(chat, llm):\n    return 1 / 0\n")
     assert "line 2" in str(err.value)
 
 
-def test_needs_a_goal(tmp_path):
+def test_needs_a_goal():
     with pytest.raises(ScriptError, match="Write what you want"):
-        run(tmp_path, goal="  ")
+        run(goal="  ")
 
 
-def test_bad_export_is_refused(tmp_path):
+def test_bad_export_is_refused():
     with pytest.raises(ExportError):
-        run(tmp_path, chat="just notes\n")
+        run(chat="just notes\n")
 
 
-def test_cancel_stops_it(tmp_path):
+def test_cancel_stops_it():
     cancelled = threading.Event()
     cancelled.set()
     with pytest.raises(Cancelled):
-        run(tmp_path, cancelled=cancelled)
+        run(cancelled=cancelled)

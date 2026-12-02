@@ -4,6 +4,7 @@ Runs one chat summary on this PC (V2-4, D-34).
 Nothing here talks to the website. The chat export, the goal and the
 summary stay on this PC; the summary script is a local .py file the user
 picks (owner, 2026-12-02), with examples/summary_script.py as the start.
+The caller reads the file and passes its text.
 
 The script defines run(chat, llm) and returns the summary as Markdown:
 - chat.goal: what the user wants from the chat, in their own words.
@@ -15,7 +16,6 @@ The script defines run(chat, llm) and returns the summary as Markdown:
 
 import threading
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable
 
 from .exports import Message, read_export
@@ -37,7 +37,7 @@ class Chat:
 
 
 def summarize(
-    script_file: Path,
+    script_code: str,
     export_name: str,
     export_data: bytes,
     goal: str,
@@ -51,11 +51,7 @@ def summarize(
     if not goal:
         raise ScriptError("Write what you want from this chat first.")
     try:
-        code = Path(script_file).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as err:
-        raise ScriptError(f"Could not read the script file: {err}") from None
-    try:
-        run = load_script(code, version=1)
+        run = load_script(script_code, version=1)
     except ScriptError:
         raise ScriptError("The script needs a top-level function run(chat, llm).") from None
     except Exception as err:  # a syntax error in the user's file
