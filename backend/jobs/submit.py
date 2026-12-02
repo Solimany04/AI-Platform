@@ -36,6 +36,6 @@ def create_quiz_job(user, task_type, script, text: str, question_count: int, ori
         for destination in destinations:
             Delivery.objects.create(job=job, destination=destination)
         plural = "" if question_count == 1 else "s"
-        where = " from Telegram" if source == Job.Source.TELEGRAM else ""
+        where = {Job.Source.TELEGRAM: " from Telegram", Job.Source.API: " from the API"}.get(source, "")
         job.log(f"Queued{where} with {question_count} question{plural}. Waiting for your PC worker.")
     return job

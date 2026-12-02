@@ -43,7 +43,7 @@ class DeliverySerializer(serializers.ModelSerializer):
         fields = ["id", "label", "chat_title", "status", "attempts", "sent_count", "last_error", "sent_at"]
         read_only_fields = fields
 
-    def get_chat_title(self, delivery):
+    def get_chat_title(self, delivery) -> str:
         if delivery.job.reply_chat_id:  # a Telegram job answers the chat that sent it
             return delivery.job.params.get("reply_chat_title", "")
         return delivery.destination.config.get("chat_title", "")

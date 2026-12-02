@@ -69,6 +69,22 @@ npm run dev
 
 The home page says "API is up" when the frontend reaches Django.
 
+## Public API
+
+Other apps can submit jobs with an API key (`/api/v1/`). Make a key on the
+website, then:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/jobs/ \
+  -H "Authorization: Bearer aip_your_key_here" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"task_type": "quiz", "text": "What is 2 + 2?\nA) 3\nB) 4\nAnswer: B"}'
+```
+
+Send the same `Idempotency-Key` again on a retry and you get the first job
+back instead of a second one. Interactive docs: http://localhost:8000/api/v1/docs/
+
 ## Tests
 
 ```bash
