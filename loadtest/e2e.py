@@ -9,6 +9,10 @@ then reads the database for the numbers:
 - latency per job: queued_at to finished_at, p50 / p95 / p99
 - duplicate claims: a job started more than once (must be 0)
 
+Scenario 1 leaves its jobs queued (no workers run there). The fake workers
+would take those first, oldest first, and this run's jobs would wait behind
+them. So queued jobs of the test accounts are cancelled before the start.
+
     python loadtest/e2e.py --server http://localhost:8000 --jobs 2000 --concurrency 20
 
 It needs the same DATABASE_URL as the server (it reads the results there).
@@ -29,6 +33,7 @@ setup()
 
 import fake_worker  # noqa: E402
 from django.db.models import Count, Q  # noqa: E402
+from django.utils import timezone  # noqa: E402
 from jobs.models import Job  # noqa: E402
 
 QUESTIONS = "What is 2 + 2?\nA) 3\nB) 4\nAnswer: B"
@@ -59,6 +64,9 @@ async def main():
     args = parser.parse_args()
 
     accounts = json.loads(fake_worker.ACCOUNTS.read_text())
+    leftovers = await asyncio.to_thread(cancel_leftovers, [a["email"] for a in accounts])
+    if leftovers:
+        print(f"Cancelled {leftovers} queued jobs left from an earlier run.")
     tokens = [t for a in accounts for t in a["worker_tokens"]]
     ws_server = args.server.replace("http", "ws", 1)
     stop_at = time.monotonic() + args.timeout
@@ -85,6 +93,12 @@ async def main():
     report = await asyncio.to_thread(build_report, job_ids)
     print(json.dumps(report, indent=2))
     return 1 if report["duplicate_claims"] or report["unfinished"] else 0
+
+
+def cancel_leftovers(emails):
+    return Job.objects.filter(user__email__in=emails, status=Job.Status.QUEUED).update(
+        status=Job.Status.CANCELLED, finished_at=timezone.now()
+    )
 
 
 def build_report(job_ids):
