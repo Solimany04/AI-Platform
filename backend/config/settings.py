@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "workers",
     "jobs",
     "destinations",
+    "api",
 ]
 
 MIDDLEWARE = [
