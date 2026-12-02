@@ -142,9 +142,21 @@ def make_handler(run: SummaryRun, port_holder: dict):
     return Handler
 
 
-def serve(run: SummaryRun, port: int = DEFAULT_PORT) -> ThreadingHTTPServer:
-    """Start the page on 127.0.0.1 (port 0 picks a free one). Call serve_forever() on the result."""
-    port_holder = {"port": port}
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(run, port_holder))
+def serve(run: SummaryRun, port: int | None = None) -> ThreadingHTTPServer:
+    """Start the page on 127.0.0.1. Call serve_forever() on the result.
+
+    port=None tries DEFAULT_PORT, then any free port: Windows reserves port
+    ranges for Hyper-V and Docker, and 8765 can fall in one (WinError 10013
+    on the owner's PC). A port the user asked for is not swapped. Port 0
+    picks a free one.
+    """
+    port_holder = {"port": 0}
+    handler = make_handler(run, port_holder)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", DEFAULT_PORT if port is None else port), handler)
+    except OSError:
+        if port is not None:
+            raise
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     port_holder["port"] = server.server_address[1]
     return server

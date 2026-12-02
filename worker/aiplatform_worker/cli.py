@@ -161,7 +161,7 @@ def cmd_summarize(args) -> int:
     try:
         server = serve(SummaryRun(load_models), args.port)
     except OSError as err:
-        print(f"Could not open port {args.port} ({err}). Try --port with another number.", file=sys.stderr)
+        print(f"Could not open port {args.port} ({err}). Try --port with another number, or 0 for any free one.", file=sys.stderr)
         return 1
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Chat summary page: {url}  (only this PC can open it; Ctrl+C to stop)")
@@ -199,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.set_defaults(func=cmd_check_search)
 
     summ = sub.add_parser("summarize", help="open the chat summary page (runs only on this PC)")
-    summ.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (default 8765)")
+    summ.add_argument("--port", type=int, default=None, help="port on 127.0.0.1 (default 8765, or a free one if Windows reserves it)")
     summ.add_argument("--no-browser", action="store_true", help="don't open the browser")
     summ.set_defaults(func=cmd_summarize)
     return parser

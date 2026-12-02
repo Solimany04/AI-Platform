@@ -1,5 +1,6 @@
 import base64
 import json
+import socket
 import threading
 import time
 import urllib.error
@@ -7,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from aiplatform_worker.local_page import SummaryRun, serve
+from aiplatform_worker.local_page import DEFAULT_PORT, SummaryRun, serve
 from test_summary import CHAT, FakeEmbedder, FakeEngine
 
 
@@ -97,3 +98,19 @@ def test_other_hosts_and_origins_are_refused(page):
 def test_listens_on_this_pc_only(page):
     url, _ = page
     assert url.startswith("http://127.0.0.1:")
+
+
+def test_a_taken_default_port_falls_back_to_a_free_one():
+    blocker = socket.socket()
+    try:
+        blocker.bind(("127.0.0.1", DEFAULT_PORT))
+    except OSError:
+        pass  # something else already holds it, which is the same test
+    try:
+        server = serve(SummaryRun(lambda report: None))
+        assert server.server_address[1] != DEFAULT_PORT
+        server.server_close()
+        with pytest.raises(OSError):
+            serve(SummaryRun(lambda report: None), port=DEFAULT_PORT)  # a port the user chose is not swapped
+    finally:
+        blocker.close()
