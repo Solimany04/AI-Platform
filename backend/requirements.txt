@@ -2,7 +2,10 @@
 Django>=5.2,<5.3
 djangorestframework>=3.16,<4
 channels>=4.2,<5
-daphne>=4.1,<5
+daphne>=4.1,<5  # runserver in start.bat
+# The server in Docker: several processes share the port (WEB_CONCURRENCY),
+# and Redis carries WebSocket messages between them (load test, 2026-12-02).
+uvicorn[standard]>=0.32,<1
 psycopg[binary]>=3.2,<4
 django-environ>=0.12,<1
 cryptography>=44,<47

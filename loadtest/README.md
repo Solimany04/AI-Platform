@@ -49,7 +49,21 @@ loadtest\.venv\Scripts\pip install -r loadtest\requirements.txt -r backend\requi
    It prints jobs per minute, latency p50/p95/p99 and the duplicate-claim
    count, which must be 0. It exits with an error otherwise.
 
-6. Stop it: `docker compose -f docker-compose.yml -f docker-compose.loadtest.yml down`.
+6. Before and after: the server runs 4 processes (`WEB_CONCURRENCY`).
+   To compare with one process, run the read scenario twice on the same
+   data, restarting only the server in between. Reads change nothing, so
+   both runs see the same database. One command per line:
+
+   ```bat
+   set WEB_CONCURRENCY=1
+   docker compose -f docker-compose.yml -f docker-compose.loadtest.yml up -d --wait backend
+   loadtest\.venv\Scripts\locust -f loadtest\locustfile.py --host http://localhost:8000 --headless -u 50 -r 10 -t 2m --tags read --csv loadtest\results\read-1-process
+   set WEB_CONCURRENCY=4
+   docker compose -f docker-compose.yml -f docker-compose.loadtest.yml up -d --wait backend
+   loadtest\.venv\Scripts\locust -f loadtest\locustfile.py --host http://localhost:8000 --headless -u 50 -r 10 -t 2m --tags read --csv loadtest\results\read-4-processes
+   ```
+
+7. Stop it: `docker compose -f docker-compose.yml -f docker-compose.loadtest.yml down`.
    Add `-v` to also delete the load-test database.
 
 Locust prints requests per second and the 50%, 95% and 99% columns; the

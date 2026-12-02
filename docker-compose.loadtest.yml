@@ -6,6 +6,9 @@
 # Everything uses the local "db" container, never Neon, so test data stays
 # off the real database. The API limits are raised, or the test would only
 # measure 429 answers.
+#
+# The server runs 4 processes. For the before-and-after run, start it with
+# one process instead (cmd):  set WEB_CONCURRENCY=1  before "up".
 x-loadtest-env: &loadtest-env
   DJANGO_SECRET_KEY: loadtest-only-not-secret
   DJANGO_DEBUG: "False"
@@ -17,8 +20,10 @@ x-loadtest-env: &loadtest-env
 services:
   backend:
     build: ./backend
-    command: sh -c "python manage.py migrate --noinput && daphne -b 0.0.0.0 -p 8000 config.asgi:application"
-    environment: *loadtest-env
+    command: sh -c "python manage.py migrate --noinput && exec uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --lifespan off"
+    environment:
+      <<: *loadtest-env
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-4}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

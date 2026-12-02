@@ -13,7 +13,7 @@ rounded up; an empty cell means it was not measured yet.
 | --- | --- |
 | Date | 2026-12-02 |
 | Machine | i7-10870H laptop, Windows, Docker Desktop |
-| Stack | `docker-compose.yml` + `docker-compose.loadtest.yml`: Daphne (1 process), PostgreSQL 16, Redis 7, Celery worker |
+| Stack | `docker-compose.yml` + `docker-compose.loadtest.yml`: Daphne (1 process) for the results below, PostgreSQL 16, Redis 7, Celery worker |
 | Data | 20 accounts, 10,000 finished jobs (`seed.py --accounts 20 --history 500`) |
 | Fake workers | 40 (2 per account) |
 
@@ -44,7 +44,13 @@ machine and data.
 
 | Change | Scenario | p95 before | p95 after |
 | --- | --- | --- | --- |
-| not done yet | | | |
+| Server in 4 processes instead of 1 (uvicorn, `WEB_CONCURRENCY`) | 2. List and detail reads | | |
+
+Why this change: reading one job by its id took as long as reading a page
+of the list (p50 650 ms and 620 ms in scenario 2). A lookup by primary key
+is cheap for PostgreSQL, so most of the time is likely spent waiting for the one
+server process, not to the database. Both runs use uvicorn, so the only
+difference is the number of processes.
 
 ## Found by the load test
 
