@@ -113,6 +113,35 @@ def cmd_run(args) -> int:
     return 0
 
 
+def cmd_check_search(args) -> int:
+    """Download bge-m3 and check it loads and makes sense on this PC (V2-4)."""
+    from .model import DownloadError, ensure_model
+    from .search import EMBEDDING_MODEL, LlamaEmbedder, normalize
+
+    print(f"Getting the search model {EMBEDDING_MODEL.name} (only the first time).")
+    try:
+        path = ensure_model(EMBEDDING_MODEL, progress=show_progress)
+    except DownloadError as err:
+        print(err, file=sys.stderr)
+        return 1
+    try:
+        embedder = LlamaEmbedder(path)
+    except Exception as err:  # llama.cpp raises plain errors for bad files
+        print(f"Could not load the search model: {err}", file=sys.stderr)
+        return 1
+    texts = ["The exam moved to Sunday.", "الامتحان اتأجل ليوم الأحد", "I bought a new phone."]
+    a, b, c = (normalize(v) for v in embedder.embed(texts))
+    same = sum(x * y for x, y in zip(a, b))
+    other = sum(x * y for x, y in zip(a, c))
+    print(f"English vs Arabic, same meaning: {same:.2f}")
+    print(f"Different meaning:               {other:.2f}")
+    if same <= other:
+        print("The model does not separate meaning as expected.", file=sys.stderr)
+        return 1
+    print("Search model works.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aiplatform-worker", description="Run your AI Platform jobs on this computer.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -133,6 +162,9 @@ def build_parser() -> argparse.ArgumentParser:
     ask = sub.add_parser("ask", help="send one prompt to the built-in model and print the answer")
     ask.add_argument("prompt")
     ask.set_defaults(func=cmd_ask)
+
+    check = sub.add_parser("check-search", help="download the chat search model and check it works on this PC")
+    check.set_defaults(func=cmd_check_search)
     return parser
 
 
