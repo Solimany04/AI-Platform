@@ -1,11 +1,44 @@
 # Frontend
 
-Next.js website (D-17). It calls the Django API through `/api`, which
-`next.config.ts` forwards to the backend.
+Angular 22 single-page app for the AI Platform website (D-36). It talks to
+the Django REST API through `/api` on the same domain, with Django's
+session cookie and CSRF token (D-17).
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
+npm run dev        # http://localhost:3000, forwards /api to Django on :8000
 ```
 
-Set `BACKEND_URL` if Django is not on `http://127.0.0.1:8000`.
+Set `BACKEND_URL` if Django is not on `http://127.0.0.1:8000`
+(see `proxy.conf.mjs`). Needs Node.js 22 or newer.
+
+## Checks
+
+| Command | What it does |
+| --- | --- |
+| `npm run lint` | angular-eslint, including template accessibility rules |
+| `npm run test:ci` | Vitest unit tests, once (`npm test` keeps watching) |
+| `npm run build` | Production build into `dist/` |
+| `npm run e2e` | Playwright tests in a real Chromium, against a fake API (no Django needed) |
+
+The first `npm run e2e` on a machine needs the browser:
+`npx playwright install chromium`.
+
+## Layout
+
+| Folder | What it holds |
+| --- | --- |
+| `src/app/core/api/` | API types (`models.ts`), the CSRF interceptor, error helpers |
+| `src/app/core/auth/` | `AuthService` (who is logged in) and `authGuard` |
+| `src/app/layout/` | `Shell`: nav bar, log out, demo banner around the private pages |
+| `src/app/pages/` | One folder per page; each page is a lazy-loaded chunk |
+| `src/app/shared/` | Tailwind class strings, the `localTime` pipe, small shared components |
+| `src/testing/` | Sample API answers for unit tests |
+| `e2e/` | Playwright tests and `fake-api.ts`, an in-browser stand-in for Django |
+
+## How it is built
+
+- Standalone components, zoneless change detection, OnPush (the Angular 22 default).
+- Signals hold page state; RxJS does HTTP and polling.
+- Typed reactive forms.
+- Tailwind CSS 4, with the same classes as the Next.js pages it replaces.

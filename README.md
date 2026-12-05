@@ -11,13 +11,13 @@ Telegram, the dashboard or a webhook.
 | Folder | What it is |
 | --- | --- |
 | `backend/` | Django core: REST API, accounts, jobs; Channels for the worker WebSocket |
-| `frontend/` | Next.js website; forwards `/api` to Django so both share one domain |
+| `frontend/` | Angular website; forwards `/api` to Django so both share one domain |
 | `worker/` | Python CLI that runs jobs on your PC with a built-in local model |
 | `examples/` | Sample quiz script (`run(text, llm)`) and sample questions to try a quiz job |
 
 ## Run it on Windows with one click
 
-Needs Python 3.12, Node.js 20+, Git and Docker Desktop (for Redis and the
+Needs Python 3.12, Node.js 22+, Git and Docker Desktop (for Redis and the
 Celery worker). The database is the free Neon one.
 
 1. Double-click `start.bat`. It gets the latest code, installs what is
@@ -48,7 +48,7 @@ Without the tunnel (`TELEGRAM_WEBHOOK_URL` empty), bots only send polls.
 
 ## Run it locally
 
-You need Python 3.12+, Node 20+ and Docker (for PostgreSQL and Redis).
+You need Python 3.12+, Node 22+ and Docker (for PostgreSQL and Redis).
 
 ```bash
 # 1. Database and Redis
@@ -100,7 +100,8 @@ Measured results: `docs/performance.md`.
 
 ```bash
 cd backend && pytest
-cd frontend && npm run lint && npm run build
+cd frontend && npm run lint && npm run test:ci && npm run build
+cd frontend && npm run e2e   # end-to-end tests in a real browser
 ```
 
 ## Deploy (free)

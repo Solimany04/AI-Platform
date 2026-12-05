@@ -1,0 +1,28 @@
+<app-auth-form
+  heading="Log in"
+  submitLabel="Log in"
+  [action]="login"
+  [footer]="{ text: 'New here?', linkLabel: 'Create an account', href: '/signup' }"
+>
+  <section class="mt-10 rounded-lg border border-neutral-300 p-4 text-sm dark:border-neutral-700">
+    <h2 class="font-medium">Just looking?</h2>
+    <p class="mt-1 text-neutral-600 dark:text-neutral-400">
+      Use the read-only demo account to see a finished quiz job. Email
+      <code class="font-mono">{{ demoEmail }}</code>, password
+      <code class="font-mono">{{ demoPassword }}</code>.
+    </p>
+    <button
+      type="button"
+      (click)="loginAsDemo()"
+      [disabled]="demoBusy()"
+      class="mt-3 rounded-md border border-neutral-300 px-3 py-1.5 font-medium disabled:opacity-50 dark:border-neutral-700"
+    >
+      {{ demoBusy() ? 'Please wait...' : 'Log in as the demo user' }}
+    </button>
+    @if (demoFailed()) {
+      <p class="mt-2 text-red-700 dark:text-red-400">
+        The server may be waking up (about a minute after a quiet spell). Try again shortly.
+      </p>
+    }
+  </section>
+</app-auth-form>

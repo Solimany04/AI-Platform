@@ -16,7 +16,7 @@ if errorlevel 1 goto :no_python
 node -v >nul 2>&1
 if errorlevel 1 goto :no_node
 for /f "tokens=1 delims=v." %%v in ('node -v') do set NODE_MAJOR=%%v
-if %NODE_MAJOR% LSS 20 goto :no_node
+if %NODE_MAJOR% LSS 22 goto :no_node
 
 echo [3/8] Preparing the server...
 if not exist backend\.venv\Scripts\python.exe py -3.12 -m venv backend\.venv
@@ -136,7 +136,7 @@ pause
 exit /b 1
 
 :no_node
-echo     Node.js 20 or newer is missing. Install the LTS version from nodejs.org, then run start.bat again.
+echo     Node.js 22 or newer is missing (the Angular website needs it). Install the LTS version from nodejs.org, then run start.bat again.
 pause
 exit /b 1
 
