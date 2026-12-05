@@ -24,6 +24,59 @@ export interface FakeWorker {
   models: { name: string; runtime: string; is_available: boolean }[];
 }
 
+export interface FakeDestination {
+  id: string;
+  kind: 'telegram';
+  label: string;
+  bot_username: string;
+  chat_title: string;
+  chat_type: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface FakeDelivery {
+  id: string;
+  label: string;
+  chat_title: string;
+  status: 'pending' | 'sending' | 'sent' | 'failed';
+  attempts: number;
+  sent_count: number;
+  last_error: string;
+  sent_at: string | null;
+}
+
+export interface FakePoll {
+  question: string;
+  options: string[];
+  correct_option_id: number;
+  explanation?: string;
+}
+
+export interface FakeJob {
+  id: string;
+  task_type: 'quiz';
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+  source: 'web' | 'api' | 'telegram';
+  reply_chat_title: string | null;
+  script_version: number | null;
+  worker_name: string | null;
+  question_count: number | null;
+  error_message: string;
+  queued_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  events: {
+    level: 'info' | 'warning' | 'error';
+    message: string;
+    progress_pct: number | null;
+    created_at: string;
+  }[];
+  attachments: { kind: string; original_name: string; size_bytes: number }[];
+  polls: FakePoll[] | null;
+  deliveries: FakeDelivery[];
+}
+
 type Json = unknown;
 interface Answer {
   status?: number;
@@ -48,6 +101,11 @@ export class FakeApi {
   readonly workers: FakeWorker[] = [];
   /** Pairing codes handed out, newest last. */
   readonly pairingCodes: string[] = [];
+  readonly destinations: FakeDestination[] = [];
+  /** Newest first, like the API. */
+  readonly jobs: FakeJob[] = [];
+  /** The active quiz script version, or null before one is uploaded. */
+  activeScriptVersion: number | null = 1;
 
   private readonly handlers: { method: string; path: RegExp; handle: Handler }[] = [];
   private nextId = 100;
@@ -114,6 +172,158 @@ export class FakeApi {
         return { body: worker };
       }),
     );
+
+    // Destinations (read here; managed on the Destinations page)
+    this.on('GET', /^\/api\/destinations\/$/, () =>
+      this.authed(() => ({ body: this.destinations })),
+    );
+
+    // Jobs
+    this.on('GET', /^\/api\/jobs\/$/, () => this.authed(() => ({ body: this.jobs.map(summary) })));
+    this.on('GET', /^\/api\/jobs\/([^/]+)\/$/, (_req, m) =>
+      this.authed(() => {
+        const job = this.jobs.find((j) => j.id === m[1]);
+        return job ? { body: job } : { status: 404, body: { detail: 'Not found.' } };
+      }),
+    );
+    this.on('POST', /^\/api\/jobs\/$/, (req) =>
+      this.writable(() => {
+        const form = parseMultipart(req);
+        if (this.activeScriptVersion === null) {
+          return { status: 400, body: { non_field_errors: ['Upload a quiz script first.'] } };
+        }
+        const text = form.files['file'] ?? form.fields['text']?.[0] ?? '';
+        const count = text.split(/\n\s*\n/).filter((block) => block.trim()).length;
+        if (!count) return { status: 400, body: { text: ['No questions found.'] } };
+        const chosen = form.fields['destinations'] ?? [];
+        const job = this.addJob({
+          question_count: count,
+          attachments: [
+            {
+              kind: 'questions',
+              original_name: form.fileNames['file'] ?? 'pasted.txt',
+              size_bytes: text.length,
+            },
+          ],
+          deliveries: this.destinations
+            .filter((d) => chosen.includes(d.id))
+            .map((d) => ({
+              id: this.newId(),
+              label: d.label,
+              chat_title: d.chat_title,
+              status: 'pending' as const,
+              attempts: 0,
+              sent_count: 0,
+              last_error: '',
+              sent_at: null,
+            })),
+        });
+        return { status: 201, body: job };
+      }),
+    );
+    this.on('POST', /^\/api\/jobs\/([^/]+)\/cancel\/$/, (_req, m) =>
+      this.writable(() => {
+        const job = this.jobs.find((j) => j.id === m[1]);
+        if (!job) return { status: 404, body: { detail: 'Not found.' } };
+        job.status = 'cancelled';
+        job.finished_at = '2026-12-05T12:00:03Z';
+        job.events.push({
+          level: 'warning',
+          message: 'Cancelled.',
+          progress_pct: null,
+          created_at: '2026-12-05T12:00:03Z',
+        });
+        return { body: job };
+      }),
+    );
+    this.on('POST', /^\/api\/deliveries\/([^/]+)\/retry\/$/, (_req, m) =>
+      this.writable(() => {
+        const delivery = this.jobs.flatMap((j) => j.deliveries).find((d) => d.id === m[1]);
+        if (!delivery) return { status: 404, body: { detail: 'Not found.' } };
+        delivery.status = 'pending';
+        delivery.last_error = '';
+        return { body: delivery };
+      }),
+    );
+  }
+
+  /** A Telegram bot with a chosen chat (or not yet, with active=false). */
+  addDestination(label = 'My Quiz Bot', active = true): FakeDestination {
+    const destination: FakeDestination = {
+      id: this.newId(),
+      kind: 'telegram',
+      label,
+      bot_username: label.toLowerCase().replace(/\W+/g, '_') + '_bot',
+      chat_title: active ? 'Week 1 study group' : '',
+      chat_type: active ? 'group' : '',
+      is_active: active,
+      created_at: '2026-12-05T12:00:00Z',
+    };
+    this.destinations.push(destination);
+    return destination;
+  }
+
+  /** Adds a job as if it had been submitted earlier. */
+  addJob(fields: Partial<FakeJob> = {}): FakeJob {
+    const job: FakeJob = {
+      id: this.newId(),
+      task_type: 'quiz',
+      status: 'queued',
+      source: 'web',
+      reply_chat_title: null,
+      script_version: this.activeScriptVersion,
+      worker_name: null,
+      question_count: 2,
+      error_message: '',
+      queued_at: '2026-12-05T12:00:00Z',
+      started_at: null,
+      finished_at: null,
+      events: [
+        {
+          level: 'info',
+          message: 'Queued with 2 questions. Waiting for your PC worker.',
+          progress_pct: null,
+          created_at: '2026-12-05T12:00:00Z',
+        },
+      ],
+      attachments: [{ kind: 'questions', original_name: 'pasted.txt', size_bytes: 80 }],
+      polls: null,
+      deliveries: [],
+      ...fields,
+    };
+    this.jobs.unshift(job);
+    return job;
+  }
+
+  /** The PC picks the job up and reports a percentage. */
+  runJob(job: FakeJob, pct = 50): void {
+    job.status = 'running';
+    job.worker_name = 'Test laptop';
+    job.started_at = '2026-12-05T12:00:01Z';
+    job.events.push({
+      level: 'info',
+      message: `Question 2 of ${job.question_count}`,
+      progress_pct: pct,
+      created_at: '2026-12-05T12:00:02Z',
+    });
+  }
+
+  /** The PC finishes: polls are ready and every delivery is sent. */
+  finishJob(job: FakeJob, polls: FakePoll[] = SAMPLE_POLLS): void {
+    job.status = 'succeeded';
+    job.worker_name ??= 'Test laptop';
+    job.finished_at = '2026-12-05T12:00:05Z';
+    job.polls = polls;
+    job.events.push({
+      level: 'info',
+      message: `Done: ${polls.length} polls ready.`,
+      progress_pct: 100,
+      created_at: '2026-12-05T12:00:05Z',
+    });
+    for (const d of job.deliveries) {
+      d.status = 'sent';
+      d.sent_count = polls.length;
+    }
   }
 
   /** A PC finishing `aiplatform-worker pair`. */
@@ -194,7 +404,12 @@ export class FakeApi {
           body: { detail: 'CSRF Failed: CSRF token missing.' },
         });
       }
-      this.writes.push({ method: req.method(), path, body: safeJson(req) });
+      const isForm = (req.headers()['content-type'] ?? '').startsWith('multipart/');
+      this.writes.push({
+        method: req.method(),
+        path,
+        body: isForm ? parseMultipart(req) : safeJson(req),
+      });
     }
 
     for (const h of this.handlers) {
@@ -211,6 +426,59 @@ export class FakeApi {
     if (status === 204 || answer.body === undefined) return route.fulfill({ status });
     return route.fulfill({ status, json: answer.body });
   }
+}
+
+export const SAMPLE_POLLS: FakePoll[] = [
+  {
+    question: 'What is the capital of Egypt?',
+    options: ['Alexandria', 'Cairo', 'Giza'],
+    correct_option_id: 1,
+  },
+  {
+    question: 'Which planet is known as the Red Planet?',
+    options: ['Venus', 'Mars', 'Jupiter'],
+    correct_option_id: 1,
+    explanation: 'Iron oxide on its surface makes it look red.',
+  },
+];
+
+/** The list endpoint leaves out the heavy fields. */
+function summary(job: FakeJob): Partial<FakeJob> {
+  const copy: Partial<FakeJob> = { ...job };
+  delete copy.events;
+  delete copy.attachments;
+  delete copy.polls;
+  delete copy.deliveries;
+  return copy;
+}
+
+interface Multipart {
+  fields: Record<string, string[]>;
+  files: Record<string, string>;
+  fileNames: Record<string, string>;
+}
+
+/** Reads a multipart/form-data body (the browser's FormData) into fields and files. */
+export function parseMultipart(req: Request): Multipart {
+  const result: Multipart = { fields: {}, files: {}, fileNames: {} };
+  const type = req.headers()['content-type'] ?? '';
+  const boundary = type.split('boundary=')[1];
+  const raw = req.postDataBuffer()?.toString('utf8') ?? '';
+  if (!boundary) return result;
+  for (const part of raw.split(`--${boundary}`)) {
+    const [head, ...bodyParts] = part.split('\r\n\r\n');
+    const name = head.match(/name="([^"]+)"/)?.[1];
+    if (!name) continue;
+    const body = bodyParts.join('\r\n\r\n').replace(/\r\n$/, '');
+    const fileName = head.match(/filename="([^"]*)"/)?.[1];
+    if (fileName !== undefined) {
+      result.files[name] = body;
+      result.fileNames[name] = fileName;
+    } else {
+      (result.fields[name] ??= []).push(body);
+    }
+  }
+  return result;
 }
 
 function safeJson(req: Request): Json {

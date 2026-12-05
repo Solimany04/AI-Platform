@@ -1,0 +1,53 @@
+<form [formGroup]="form" (ngSubmit)="submit()" [class]="'mt-6 space-y-3 p-4 ' + card">
+  <h2 class="font-semibold">New quiz job</h2>
+  <p class="text-sm text-neutral-500">
+    One question per block, with a blank line between questions.
+  </p>
+  <div class="flex gap-2">
+    <button type="button" (click)="mode.set('text')" [class]="tabClass(mode() === 'text')">
+      Paste text
+    </button>
+    <button type="button" (click)="mode.set('file')" [class]="tabClass(mode() === 'file')">
+      Upload .txt
+    </button>
+  </div>
+  @if (mode() === 'text') {
+    <textarea
+      formControlName="text"
+      [placeholder]="placeholder"
+      rows="10"
+      dir="auto"
+      aria-label="Questions"
+      class="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 font-mono text-sm dark:border-neutral-700"
+    ></textarea>
+  } @else {
+    <input
+      type="file"
+      accept=".txt"
+      aria-label="Questions file"
+      (change)="pickFile($event)"
+      class="block text-sm"
+    />
+  }
+  <fieldset class="text-sm">
+    <legend class="text-neutral-500">Send the polls to</legend>
+    @for (d of targets(); track d.id) {
+      <label class="mt-1 flex items-center gap-2">
+        <input type="checkbox" [checked]="chosen().has(d.id)" (change)="toggle(d.id)" />
+        {{ d.label }} <span class="text-neutral-500">({{ d.chat_title }})</span>
+      </label>
+    } @empty {
+      <p class="mt-1 text-neutral-500">
+        Only this website.
+        <a routerLink="/destinations" class="underline">Connect a Telegram bot</a>
+        to get them in a chat.
+      </p>
+    }
+  </fieldset>
+  <button type="submit" [disabled]="!ready() || busy()" [class]="buttonPrimary">
+    {{ busy() ? 'Submitting...' : 'Submit' }}
+  </button>
+  @if (error()) {
+    <p [class]="errorBox">{{ error() }}</p>
+  }
+</form>

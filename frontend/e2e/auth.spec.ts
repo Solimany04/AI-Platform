@@ -60,9 +60,12 @@ test.describe('home, sign up and log in', () => {
     await expect(page.getByText('Signed in as new@example.com.')).toBeVisible();
   });
 
-  test('the demo button logs in to the read-only demo account', async ({ page, api }) => {
+  test('the demo button logs in read-only and shows the banner', async ({ page }) => {
     await page.goto('/login');
     await page.getByRole('button', { name: 'Log in as the demo user' }).click();
-    await expect.poll(() => api.session?.is_demo).toBe(true);
+    await expect(page).toHaveURL('/jobs');
+    await expect(page.getByText('You are in the read-only demo account.')).toBeVisible();
+    await page.getByRole('link', { name: 'create your own account' }).click();
+    await expect(page).toHaveURL('/signup');
   });
 });
