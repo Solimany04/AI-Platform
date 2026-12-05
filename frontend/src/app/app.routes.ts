@@ -37,6 +37,19 @@ export const routes: Routes = [
         path: 'jobs/:id',
         loadComponent: () => import('./pages/jobs/job-page').then((m) => m.JobPage),
       },
+      {
+        path: 'scripts',
+        loadComponent: () => import('./pages/scripts/scripts-page').then((m) => m.ScriptsPage),
+      },
+      {
+        path: 'destinations',
+        loadComponent: () =>
+          import('./pages/destinations/destinations-page').then((m) => m.DestinationsPage),
+      },
+      {
+        path: 'api-keys',
+        loadComponent: () => import('./pages/api-keys/api-keys-page').then((m) => m.ApiKeysPage),
+      },
     ],
   },
   { path: '**', redirectTo: '' },
