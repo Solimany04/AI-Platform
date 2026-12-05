@@ -80,7 +80,9 @@
               "src/**/*.ts",
               "src/**/*.html",
               "e2e/**/*.ts",
-              "playwright.config.ts"
+              "e2e-live/**/*.ts",
+              "playwright.config.ts",
+              "playwright.live.config.ts"
             ]
           }
         }

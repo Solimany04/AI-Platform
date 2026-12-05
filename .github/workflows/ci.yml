@@ -1,6 +1,8 @@
-# Runs on every push and pull request. Three jobs run side by side:
-# backend tests against a real PostgreSQL, worker CLI tests, and the
-# Angular frontend's lint, unit tests and build.
+# Runs on every push and pull request. These jobs run side by side:
+# backend tests against a real PostgreSQL, worker CLI tests, the Angular
+# frontend's lint, unit tests and build, its end-to-end tests in Chromium
+# against a fake API, and a smoke test of the Angular app on the real
+# Django API.
 name: CI
 
 on:
@@ -79,6 +81,85 @@ jobs:
       - run: npm run lint
       - run: npm run test:ci
       - run: npm run build
+
+  # Every page in a real Chromium; e2e/fake-api.ts stands in for Django.
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-e2e
+          path: frontend/playwright-report/
+          retention-days: 7
+
+  # The Angular app on the real Django API: sign up, upload a script, queue
+  # and cancel a job, API keys, log out, demo login. Catches CSRF, cookie
+  # and proxy problems that a fake API cannot.
+  e2e-live:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aiplatform
+          POSTGRES_PASSWORD: aiplatform
+          POSTGRES_DB: aiplatform
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: "true"
+      DJANGO_SECRET_KEY: ci-only-not-secret
+      DJANGO_DEBUG: "True"
+      DJANGO_CSRF_TRUSTED_ORIGINS: http://localhost:3000
+      DATABASE_URL: postgres://aiplatform:aiplatform@localhost:5432/aiplatform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install -r requirements.txt
+        working-directory: backend
+      - run: python manage.py migrate --noinput && python manage.py seed_demo
+        working-directory: backend
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run e2e:live
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-live
+          path: frontend/playwright-report/
+          retention-days: 7
 
   worker:
     runs-on: ubuntu-latest

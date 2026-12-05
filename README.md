@@ -102,6 +102,7 @@ Measured results: `docs/performance.md`.
 cd backend && pytest
 cd frontend && npm run lint && npm run test:ci && npm run build
 cd frontend && npm run e2e   # end-to-end tests in a real browser
+cd frontend && npm run e2e:live   # the same browser on the real Django API (needs the database)
 ```
 
 ## Deploy (free)
@@ -118,9 +119,10 @@ by themselves after a merge to `main` once CI passes.
    - `FIELD_ENCRYPTION_KEY`: make one with the command in `backend/.env.example`; keep a copy
    - `DJANGO_CSRF_TRUSTED_ORIGINS`: the Vercel address, e.g. `https://ai-platform.vercel.app`
    - `DJANGO_SUPERUSER_EMAIL` and `DJANGO_SUPERUSER_PASSWORD`: your login for `/admin/` on the Render address
-3. **Vercel**: import the repo, set Root Directory to `frontend` and
-   `BACKEND_URL` to the Render address. To wait for CI, turn on
-   Deployment Checks in the project settings.
+3. **Vercel**: import the repo and set Root Directory to `frontend`.
+   `frontend/vercel.json` sets the Angular build and forwards `/api` to
+   the Render address; change its `destination` if yours differs. To wait
+   for CI, turn on Deployment Checks in the project settings.
 
 Each Render build runs migrations and rebuilds the read-only demo account
 (`python manage.py seed_demo`); its login is shown on the login page. PC

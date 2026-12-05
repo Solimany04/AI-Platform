@@ -10,7 +10,8 @@
     "test": "ng test",
     "test:ci": "ng test --watch=false",
     "lint": "ng lint",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:live": "playwright test --config playwright.live.config.ts"
   },
   "private": true,
   "packageManager": "npm@10.9.9",
