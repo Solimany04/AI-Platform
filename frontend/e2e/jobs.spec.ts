@@ -68,7 +68,7 @@ test.describe('jobs', () => {
   });
 
   test('shows the server error when there is no script yet', async ({ page, api }) => {
-    api.activeScriptVersion = null;
+    api.scripts.length = 0;
     await page.goto('/jobs');
     await page.getByLabel('Questions', { exact: true }).fill(QUESTIONS);
     await page.getByRole('button', { name: 'Submit' }).click();

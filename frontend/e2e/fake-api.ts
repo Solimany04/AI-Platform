@@ -77,6 +77,26 @@ export interface FakeJob {
   deliveries: FakeDelivery[];
 }
 
+export interface FakeScript {
+  id: string;
+  task_type: 'quiz';
+  version: number;
+  sha256: string;
+  notes: string;
+  is_active: boolean;
+  created_at: string;
+  code: string;
+}
+
+export interface FakeApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
 type Json = unknown;
 interface Answer {
   status?: number;
@@ -104,8 +124,16 @@ export class FakeApi {
   readonly destinations: FakeDestination[] = [];
   /** Newest first, like the API. */
   readonly jobs: FakeJob[] = [];
+  /** Newest first, like the API. */
+  readonly scripts: FakeScript[] = [];
+  readonly apiKeys: FakeApiKey[] = [];
+  /** Chats each bot has seen, by destination id (what getUpdates would return). */
+  readonly botChats = new Map<string, { id: number; type: string; title: string }[]>();
+
   /** The active quiz script version, or null before one is uploaded. */
-  activeScriptVersion: number | null = 1;
+  get activeScriptVersion(): number | null {
+    return this.scripts.find((s) => s.is_active)?.version ?? null;
+  }
 
   private readonly handlers: { method: string; path: RegExp; handle: Handler }[] = [];
   private nextId = 100;
@@ -113,6 +141,7 @@ export class FakeApi {
   constructor(private readonly page: Page) {
     this.addAccount('sara@example.com');
     this.addAccount(DEMO.email, true);
+    this.addScript('def run(text, llm):\n    return []\n', 'sample');
 
     this.on('GET', /^\/api\/health\/$/, () => ({ body: { status: 'ok' } }));
     this.on('GET', /^\/api\/auth\/csrf\/$/, async () => {
@@ -173,9 +202,102 @@ export class FakeApi {
       }),
     );
 
-    // Destinations (read here; managed on the Destinations page)
+    // Scripts
+    this.on('GET', /^\/api\/scripts\/$/, () =>
+      this.authed(() => ({ body: this.scripts.map(withoutCode) })),
+    );
+    this.on('GET', /^\/api\/scripts\/([^/]+)\/$/, (_req, m) =>
+      this.authed(() => {
+        const script = this.scripts.find((s) => s.id === m[1]);
+        return script ? { body: script } : { status: 404, body: { detail: 'Not found.' } };
+      }),
+    );
+    this.on('POST', /^\/api\/scripts\/$/, (req) =>
+      this.writable(() => {
+        const form = parseMultipart(req);
+        const code = form.files['file'] ?? '';
+        if (!form.fileNames['file']?.endsWith('.py')) {
+          return { status: 400, body: { file: ['Upload a .py file.'] } };
+        }
+        if (!code.includes('def run(')) {
+          return { status: 400, body: { file: ['The script needs a run(text, llm) function.'] } };
+        }
+        return { status: 201, body: this.addScript(code, form.fields['notes']?.[0] ?? '') };
+      }),
+    );
+    this.on('POST', /^\/api\/scripts\/([^/]+)\/activate\/$/, (_req, m) =>
+      this.writable(() => {
+        const script = this.scripts.find((s) => s.id === m[1]);
+        if (!script) return { status: 404, body: { detail: 'Not found.' } };
+        for (const s of this.scripts) s.is_active = s === script;
+        return { body: script };
+      }),
+    );
+
+    // Destinations
     this.on('GET', /^\/api\/destinations\/$/, () =>
       this.authed(() => ({ body: this.destinations })),
+    );
+    this.on('POST', /^\/api\/destinations\/telegram\/$/, (req) =>
+      this.writable(() => {
+        const { token, label } = req.postDataJSON() as { token: string; label: string };
+        if (!/^\d+:[\w-]+$/.test(token)) {
+          return { status: 400, body: { token: ['Telegram did not accept this token.'] } };
+        }
+        return { status: 201, body: this.addDestination(label || 'Telegram bot', false) };
+      }),
+    );
+    this.on('GET', /^\/api\/destinations\/([^/]+)\/chats\/$/, (_req, m) =>
+      this.authed(() => ({ body: this.botChats.get(m[1]) ?? [] })),
+    );
+    this.on('POST', /^\/api\/destinations\/([^/]+)\/chat\/$/, (req, m) =>
+      this.writable(() => {
+        const destination = this.destinations.find((d) => d.id === m[1]);
+        const { chat_id } = req.postDataJSON() as { chat_id: number };
+        const chat = this.botChats.get(m[1])?.find((c) => c.id === chat_id);
+        if (!destination || !chat) return { status: 404, body: { detail: 'Not found.' } };
+        Object.assign(destination, {
+          is_active: true,
+          chat_title: chat.title,
+          chat_type: chat.type,
+        });
+        return { body: destination };
+      }),
+    );
+    this.on('DELETE', /^\/api\/destinations\/([^/]+)\/$/, (_req, m) =>
+      this.writable(() => {
+        const at = this.destinations.findIndex((d) => d.id === m[1]);
+        if (at < 0) return { status: 404, body: { detail: 'Not found.' } };
+        this.destinations.splice(at, 1);
+        return { status: 204 };
+      }),
+    );
+
+    // API keys (D-29)
+    this.on('GET', /^\/api\/api-keys\/$/, () => this.authed(() => ({ body: this.apiKeys })));
+    this.on('POST', /^\/api\/api-keys\/$/, (req) =>
+      this.writable(() => {
+        const { name } = req.postDataJSON() as { name: string };
+        const secret = `aip_${this.newId().replace('-', '')}SECRETPART`;
+        const key: FakeApiKey = {
+          id: this.newId(),
+          name,
+          prefix: secret.slice(0, 12),
+          created_at: '2026-12-05T12:00:00Z',
+          last_used_at: null,
+          revoked_at: null,
+        };
+        this.apiKeys.unshift(key);
+        return { status: 201, body: { ...key, key: secret } };
+      }),
+    );
+    this.on('POST', /^\/api\/api-keys\/([^/]+)\/revoke\/$/, (_req, m) =>
+      this.writable(() => {
+        const key = this.apiKeys.find((k) => k.id === m[1]);
+        if (!key) return { status: 404, body: { detail: 'Not found.' } };
+        key.revoked_at = '2026-12-05T12:01:00Z';
+        return { body: key };
+      }),
     );
 
     // Jobs
@@ -245,6 +367,23 @@ export class FakeApi {
         return { body: delivery };
       }),
     );
+  }
+
+  /** Adds a script version and makes it the active one. */
+  addScript(code: string, notes = ''): FakeScript {
+    for (const s of this.scripts) s.is_active = false;
+    const script: FakeScript = {
+      id: this.newId(),
+      task_type: 'quiz',
+      version: this.scripts.length + 1,
+      sha256: 'f'.repeat(64),
+      notes,
+      is_active: true,
+      created_at: '2026-12-05T12:00:00Z',
+      code,
+    };
+    this.scripts.unshift(script);
+    return script;
   }
 
   /** A Telegram bot with a chosen chat (or not yet, with active=false). */
@@ -441,6 +580,13 @@ export const SAMPLE_POLLS: FakePoll[] = [
     explanation: 'Iron oxide on its surface makes it look red.',
   },
 ];
+
+/** The script list leaves out the code; GET /api/scripts/<id>/ has it. */
+function withoutCode(script: FakeScript): Partial<FakeScript> {
+  const copy: Partial<FakeScript> = { ...script };
+  delete copy.code;
+  return copy;
+}
 
 /** The list endpoint leaves out the heavy fields. */
 function summary(job: FakeJob): Partial<FakeJob> {

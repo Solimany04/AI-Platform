@@ -6,8 +6,10 @@
 // Set BACKEND_URL if Django is not on http://127.0.0.1:8000.
 const target = process.env.BACKEND_URL ?? 'http://127.0.0.1:8000';
 
+// The key ends in a slash on purpose: '/api' alone would also catch the
+// /api-keys page and send it to Django.
 export default {
-  '/api': {
+  '/api/': {
     target,
     secure: false,
     changeOrigin: true,
