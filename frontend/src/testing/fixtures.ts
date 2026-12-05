@@ -1,6 +1,15 @@
 // Sample API answers shared by the unit tests. They are shaped like the
 // real Django answers (see src/app/core/api/models.ts).
-import { Delivery, Destination, Job, JobDetail, User, Worker } from '../app/core/api/models';
+import {
+  ApiKey,
+  Delivery,
+  Destination,
+  Job,
+  JobDetail,
+  Script,
+  User,
+  Worker,
+} from '../app/core/api/models';
 
 export const USER: User = {
   id: 1,
@@ -100,4 +109,23 @@ export const DESTINATION: Destination = {
   chat_type: 'group',
   is_active: true,
   created_at: '2026-11-27T09:00:00Z',
+};
+
+export const SCRIPT: Script = {
+  id: 's1',
+  task_type: 'quiz',
+  version: 1,
+  sha256: 'abc123',
+  notes: 'first try',
+  is_active: true,
+  created_at: '2026-11-27T09:00:00Z',
+};
+
+export const API_KEY: ApiKey = {
+  id: 'k1',
+  name: 'my study app',
+  prefix: 'aip_SJcW',
+  created_at: '2026-12-02T06:35:18Z',
+  last_used_at: null,
+  revoked_at: null,
 };

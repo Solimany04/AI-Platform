@@ -1,0 +1,75 @@
+<h1 class="mt-8 text-2xl font-semibold tracking-tight">Destinations</h1>
+<p class="mt-4 text-neutral-600 dark:text-neutral-400">
+  Results always show on this website. To also get quiz polls in Telegram, connect your own bot.
+</p>
+
+<form [formGroup]="form" (ngSubmit)="add()" [class]="'mt-6 space-y-3 p-4 ' + card">
+  <h2 class="font-semibold">Connect a Telegram bot</h2>
+  <p class="text-sm text-neutral-500">
+    Create a bot with &#64;BotFather and paste its token. The token is stored encrypted and never
+    shown again.
+  </p>
+  <input
+    type="password"
+    formControlName="token"
+    placeholder="Bot token, like 123456789:AA..."
+    autocomplete="off"
+    aria-label="Bot token"
+    [class]="input"
+  />
+  <input
+    type="text"
+    formControlName="label"
+    placeholder="Name on this website (optional)"
+    maxlength="100"
+    aria-label="Name"
+    [class]="input"
+  />
+  <button type="submit" [disabled]="!hasToken() || busy()" [class]="buttonPrimary">
+    {{ busy() ? 'Checking...' : 'Connect' }}
+  </button>
+  @if (error()) {
+    <p [class]="errorBox">{{ error() }}</p>
+  }
+</form>
+
+<h2 class="mt-10 text-lg font-semibold">Your destinations</h2>
+@let destinations = list();
+@if (destinations === null) {
+  <p class="mt-4 text-sm text-neutral-500">Loading...</p>
+} @else if (destinations.length === 0) {
+  <p class="mt-4 text-sm text-neutral-500">None yet.</p>
+} @else {
+  <ul [class]="'mt-4 divide-y divide-neutral-200 dark:divide-neutral-800 ' + card">
+    @for (d of destinations; track d.id) {
+      <li class="px-4 py-3">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-medium">
+              {{ d.label }}
+              @if (d.is_active) {
+                <span
+                  class="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900/40 dark:text-green-300"
+                  >ready</span
+                >
+              } @else {
+                <span
+                  class="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                  >pick a chat</span
+                >
+              }
+            </p>
+            <p class="truncate text-sm text-neutral-500">
+              &#64;{{ d.bot_username
+              }}{{ d.is_active ? ' → ' + d.chat_title + ' (' + d.chat_type + ')' : '' }}
+            </p>
+          </div>
+          <button type="button" (click)="remove(d)" [class]="buttonSecondary">Remove</button>
+        </div>
+        @if (!d.is_active) {
+          <app-choose-chat [destination]="d" (done)="refresh()" />
+        }
+      </li>
+    }
+  </ul>
+}

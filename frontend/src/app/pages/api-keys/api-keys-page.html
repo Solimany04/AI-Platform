@@ -1,0 +1,62 @@
+<h1 class="mt-8 text-2xl font-semibold tracking-tight">API keys</h1>
+<p class="mt-4 text-neutral-600 dark:text-neutral-400">
+  Other apps can submit jobs to your PC through the API. Send the key as
+  <code class="font-mono text-sm">Authorization: Bearer &lt;key&gt;</code>. See the
+  <a [href]="docsUrl" class="underline" target="_blank" rel="noreferrer">API docs</a>.
+</p>
+
+@if (created(); as key) {
+  <app-new-key-box [apiKey]="key" (done)="created.set(null)" />
+}
+
+@if (!user()?.is_demo) {
+  <form
+    [formGroup]="form"
+    (ngSubmit)="create()"
+    [class]="'mt-6 flex flex-wrap items-center gap-3 p-4 ' + card"
+  >
+    <input
+      type="text"
+      formControlName="name"
+      placeholder="Key name, for example: my study app"
+      maxlength="100"
+      aria-label="Key name"
+      class="min-w-0 flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-1.5 text-sm dark:border-neutral-700"
+    />
+    <button type="submit" [disabled]="!hasName() || busy()" [class]="buttonPrimary">
+      {{ busy() ? 'Creating...' : 'Create key' }}
+    </button>
+  </form>
+}
+@if (error()) {
+  <p [class]="errorBox">{{ error() }}</p>
+}
+
+<h2 class="mt-10 text-lg font-semibold">Your keys</h2>
+@let keys = list();
+@if (keys === null) {
+  <p class="mt-4 text-sm text-neutral-500">Loading...</p>
+} @else if (keys.length === 0) {
+  <p class="mt-4 text-sm text-neutral-500">No keys yet.</p>
+} @else {
+  <ul [class]="'mt-4 divide-y divide-neutral-200 dark:divide-neutral-800 ' + card">
+    @for (key of keys; track key.id) {
+      <li class="flex items-center justify-between gap-3 px-4 py-3">
+        <div class="min-w-0">
+          <p [class]="'font-medium ' + (key.revoked_at ? 'text-neutral-400 line-through' : '')">
+            {{ key.name }}
+          </p>
+          <p class="truncate text-sm text-neutral-500">
+            <code class="font-mono">{{ key.prefix }}...</code> · made
+            {{ key.created_at | localTime }} ·
+            {{ key.last_used_at ? 'last used ' + (key.last_used_at | localTime) : 'never used'
+            }}{{ key.revoked_at ? ' · revoked ' + (key.revoked_at | localTime) : '' }}
+          </p>
+        </div>
+        @if (!key.revoked_at && !user()?.is_demo) {
+          <button type="button" (click)="revoke(key)" [class]="buttonSecondary">Revoke</button>
+        }
+      </li>
+    }
+  </ul>
+}
