@@ -1,0 +1,60 @@
+<section class="mt-10">
+  <div class="flex items-center justify-between">
+    <h2 class="text-lg font-semibold">Your workers</h2>
+    <button
+      type="button"
+      (click)="addWorker()"
+      class="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white dark:bg-neutral-100 dark:text-neutral-900"
+    >
+      Add a worker
+    </button>
+  </div>
+
+  @if (pairing()) {
+    <div class="mt-4 rounded-lg border border-neutral-300 p-4 dark:border-neutral-700">
+      <p class="text-sm text-neutral-600 dark:text-neutral-400">
+        On your PC, run this command. The code works once and expires in 10 minutes.
+      </p>
+      <code
+        class="mt-3 block rounded bg-neutral-100 px-3 py-2 font-mono text-sm dark:bg-neutral-900"
+        >{{ pairCommand() }}</code
+      >
+      <p class="mt-3 text-sm text-neutral-500">Waiting for your PC...</p>
+    </div>
+  }
+
+  @let workers = list();
+  @if (workers === null) {
+    <p class="mt-4 text-sm text-neutral-500">Loading...</p>
+  } @else if (workers.length === 0) {
+    <p class="mt-4 text-sm text-neutral-500">No workers yet. Add one to run jobs on your PC.</p>
+  } @else {
+    <ul
+      class="mt-4 divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800"
+    >
+      @for (worker of workers; track worker.id) {
+        <li class="flex items-center justify-between gap-3 px-4 py-3">
+          <div class="min-w-0">
+            <p class="truncate font-medium">{{ worker.name }}</p>
+            <p class="text-sm text-neutral-500">
+              {{ worker.os }}, version {{ worker.app_version }}
+            </p>
+            <p class="text-sm text-neutral-500">Model: {{ modelText(worker) }}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-3">
+            <span [class]="badge + ' ' + statusStyle[worker.status]">{{ worker.status }}</span>
+            @if (worker.status !== 'revoked') {
+              <button
+                type="button"
+                (click)="revoke(worker)"
+                class="text-sm text-neutral-500 underline"
+              >
+                Revoke
+              </button>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>
