@@ -1,0 +1,130 @@
+<h1 class="mt-8 text-2xl font-semibold tracking-tight">Quiz job</h1>
+<a routerLink="/jobs" class="mt-2 inline-block text-sm text-neutral-500 hover:underline"
+  >Back to jobs</a
+>
+
+@let j = job();
+@if (!j) {
+  @if (error()) {
+    <p [class]="errorBox">{{ error() }}</p>
+  } @else {
+    <p class="mt-4 text-sm text-neutral-500">Loading...</p>
+  }
+} @else {
+  <div [class]="'mt-6 p-4 ' + card">
+    <div class="flex items-center justify-between gap-3">
+      <span [class]="badge + ' ' + statusStyle[j.status]">{{ j.status }}</span>
+      @if (open()) {
+        <button type="button" (click)="cancel()" [class]="buttonSecondary">Cancel job</button>
+      }
+    </div>
+    <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+      @if (j.source === 'telegram') {
+        <dt class="text-neutral-500">From</dt>
+        <dd>Telegram{{ j.reply_chat_title ? ' (' + j.reply_chat_title + ')' : '' }}</dd>
+      }
+      <dt class="text-neutral-500">Questions</dt>
+      <dd>{{ j.question_count ?? '-' }}</dd>
+      <dt class="text-neutral-500">Input</dt>
+      <dd>{{ inputNames() }}</dd>
+      <dt class="text-neutral-500">Script</dt>
+      <dd>{{ j.script_version ? 'Version ' + j.script_version : '-' }}</dd>
+      <dt class="text-neutral-500">Worker</dt>
+      <dd>{{ j.worker_name ?? 'Not picked up yet' }}</dd>
+      <dt class="text-neutral-500">Submitted</dt>
+      <dd>{{ j.queued_at | localTime }}</dd>
+      @if (j.finished_at) {
+        <dt class="text-neutral-500">Finished</dt>
+        <dd>{{ j.finished_at | localTime }}</dd>
+      }
+    </dl>
+    @if (j.status === 'queued') {
+      <p class="mt-4 text-sm text-neutral-500">
+        Waiting for your PC. Make sure it is running
+        <code class="font-mono">aiplatform-worker run</code>.
+      </p>
+    }
+    @if (j.status === 'running') {
+      <div
+        class="mt-4 h-2 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800"
+        role="progressbar"
+        aria-label="Job progress"
+        [attr.aria-valuenow]="pct()"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
+        <div class="h-full bg-blue-500 transition-all" [style.width.%]="pct()"></div>
+      </div>
+    }
+    @if (j.error_message) {
+      <pre [class]="errorBox + ' whitespace-pre-wrap font-mono text-xs'">{{ j.error_message }}</pre>
+    }
+    @if (error()) {
+      <p [class]="errorBox">{{ error() }}</p>
+    }
+  </div>
+
+  @if (j.deliveries.length > 0) {
+    <h2 class="mt-8 text-lg font-semibold">Telegram</h2>
+    <ul [class]="'mt-3 divide-y divide-neutral-200 dark:divide-neutral-800 ' + card">
+      @for (d of j.deliveries; track d.id) {
+        <li class="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+          <div class="min-w-0">
+            <p class="font-medium">
+              {{ d.label }} <span class="font-normal text-neutral-500">· {{ d.chat_title }}</span>
+            </p>
+            <p class="text-neutral-500">{{ deliveryText(d, j) }}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            @if (d.status === 'failed' && j.status === 'succeeded') {
+              <button type="button" (click)="retry(d)" [class]="buttonSecondary">Retry</button>
+            }
+            <span [class]="badge + ' ' + deliveryStyle[d.status]">{{ d.status }}</span>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (j.polls) {
+    <h2 class="mt-8 text-lg font-semibold">Polls ({{ j.polls.length }})</h2>
+    <ol class="mt-3 space-y-3">
+      @for (poll of j.polls; track $index) {
+        <li [class]="'p-4 ' + card" dir="auto">
+          <p class="font-medium">
+            <span class="text-neutral-400">{{ $index + 1 }}. </span>{{ poll.question }}
+          </p>
+          <ul class="mt-2 space-y-1 text-sm">
+            @for (option of poll.options; track $index) {
+              <li
+                [class]="
+                  $index === poll.correct_option_id
+                    ? 'rounded bg-green-50 px-2 py-1 font-medium text-green-800 dark:bg-green-900/30 dark:text-green-300'
+                    : 'px-2 py-1'
+                "
+              >
+                {{ option }}
+              </li>
+            }
+          </ul>
+          @if (poll.explanation) {
+            <p class="mt-2 text-sm text-neutral-500">{{ poll.explanation }}</p>
+          }
+        </li>
+      }
+    </ol>
+  }
+
+  <h2 class="mt-8 text-lg font-semibold">Progress</h2>
+  <ol class="mt-3 space-y-2 text-sm">
+    @for (event of j.events; track $index) {
+      <li class="flex gap-3">
+        <span class="shrink-0 text-neutral-400">{{ event.created_at | localTime: 'time' }}</span>
+        <span [class]="levelStyle[event.level]"
+          >{{ event.message
+          }}{{ event.progress_pct !== null ? ' (' + event.progress_pct + '%)' : '' }}</span
+        >
+      </li>
+    }
+  </ol>
+}

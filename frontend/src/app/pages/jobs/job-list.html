@@ -1,0 +1,34 @@
+<h2 class="mt-10 text-lg font-semibold">Your jobs</h2>
+@let jobs = list();
+@if (jobs === null) {
+  <p class="mt-4 text-sm text-neutral-500">Loading...</p>
+} @else if (jobs.length === 0) {
+  <p class="mt-4 text-sm text-neutral-500">No jobs yet.</p>
+} @else {
+  <ul [class]="'mt-4 divide-y divide-neutral-200 dark:divide-neutral-800 ' + card">
+    @for (job of jobs; track job.id) {
+      <li>
+        <a
+          [routerLink]="['/jobs', job.id]"
+          class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+        >
+          <div class="min-w-0">
+            <p class="font-medium">
+              <span class="capitalize">{{ job.task_type }}</span>
+              @if (job.question_count !== null) {
+                <span class="font-normal text-neutral-500">
+                  · {{ job.question_count }} questions</span
+                >
+              }
+              @if (job.source === 'telegram') {
+                <span class="font-normal text-neutral-500"> · from Telegram</span>
+              }
+            </p>
+            <p class="text-sm text-neutral-500">{{ job.queued_at | localTime }}</p>
+          </div>
+          <span [class]="badge + ' ' + statusStyle[job.status]">{{ job.status }}</span>
+        </a>
+      </li>
+    }
+  </ul>
+}

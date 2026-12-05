@@ -29,6 +29,14 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pages/dashboard/dashboard-page').then((m) => m.DashboardPage),
       },
+      {
+        path: 'jobs',
+        loadComponent: () => import('./pages/jobs/jobs-page').then((m) => m.JobsPage),
+      },
+      {
+        path: 'jobs/:id',
+        loadComponent: () => import('./pages/jobs/job-page').then((m) => m.JobPage),
+      },
     ],
   },
   { path: '**', redirectTo: '' },
