@@ -1,6 +1,6 @@
 # Runs on every push and pull request. Three jobs run side by side:
 # backend tests against a real PostgreSQL, worker CLI tests, and the
-# frontend lint + build.
+# Angular frontend's lint, unit tests and build.
 name: CI
 
 on:
@@ -77,6 +77,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run test:ci
       - run: npm run build
 
   worker:
