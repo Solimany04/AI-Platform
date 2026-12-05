@@ -13,6 +13,17 @@ export interface FakeUser {
   is_demo: boolean;
 }
 
+export interface FakeWorker {
+  id: string;
+  name: string;
+  os: 'windows' | 'macos' | 'linux';
+  app_version: string;
+  status: 'online' | 'offline' | 'revoked';
+  last_seen_at: string | null;
+  created_at: string;
+  models: { name: string; runtime: string; is_available: boolean }[];
+}
+
 type Json = unknown;
 interface Answer {
   status?: number;
@@ -33,6 +44,10 @@ export class FakeApi {
   up = true;
   /** Every request that changed something, for assertions. */
   readonly writes: { method: string; path: string; body: Json }[] = [];
+
+  readonly workers: FakeWorker[] = [];
+  /** Pairing codes handed out, newest last. */
+  readonly pairingCodes: string[] = [];
 
   private readonly handlers: { method: string; path: RegExp; handle: Handler }[] = [];
   private nextId = 100;
@@ -81,6 +96,54 @@ export class FakeApi {
       this.session = null;
       return { status: 204 };
     });
+
+    // Workers (dashboard)
+    this.on('GET', /^\/api\/workers\/$/, () => this.authed(() => ({ body: this.workers })));
+    this.on('POST', /^\/api\/workers\/pairing-codes\/$/, () =>
+      this.authed(() => {
+        const code = `CODE-${String(this.pairingCodes.length + 1).padStart(4, '0')}`;
+        this.pairingCodes.push(code);
+        return { status: 201, body: { code, expires_at: '2026-12-05T12:10:00Z', server: null } };
+      }),
+    );
+    this.on('POST', /^\/api\/workers\/([^/]+)\/revoke\/$/, (_req, m) =>
+      this.authed(() => {
+        const worker = this.workers.find((w) => w.id === m[1]);
+        if (!worker) return { status: 404, body: { detail: 'Not found.' } };
+        worker.status = 'revoked';
+        return { body: worker };
+      }),
+    );
+  }
+
+  /** A PC finishing `aiplatform-worker pair`. */
+  pairWorker(name = 'Test laptop'): FakeWorker {
+    const worker: FakeWorker = {
+      id: this.newId(),
+      name,
+      os: 'windows',
+      app_version: '0.3.0',
+      status: 'online',
+      last_seen_at: '2026-12-05T12:00:00Z',
+      created_at: '2026-12-05T12:00:00Z',
+      models: [{ name: 'Qwen2.5 3B Instruct', runtime: 'llama.cpp', is_available: true }],
+    };
+    this.workers.push(worker);
+    return worker;
+  }
+
+  /** Answers only for a logged-in session, like Django's IsAuthenticated. */
+  authed(answer: () => Answer): Answer {
+    return this.session ? answer() : this.notLoggedIn();
+  }
+
+  /** The demo account may look but not change anything (D-24). */
+  writable(answer: () => Answer): Answer {
+    if (!this.session) return this.notLoggedIn();
+    if (this.session.is_demo) {
+      return { status: 403, body: { detail: 'The demo account is read-only.' } };
+    }
+    return answer();
   }
 
   addAccount(email: string, isDemo = false): FakeUser {
